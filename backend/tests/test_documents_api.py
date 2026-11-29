@@ -6,6 +6,7 @@ import asyncio
 import io
 import json
 import logging
+import struct
 import subprocess
 import sys
 import tempfile
@@ -222,6 +223,41 @@ def test_an_unreadable_archive_is_accepted_and_fails_on_its_job(
     job = settled(client, token, job_id)
     assert (job["status"], job["error"]["code"]) == ("failed", "MALFORMED_FILE")
     assert get_document(client, token, document_id).json()["status"] == "failed"
+
+
+def package_with_bad_entry(field: str) -> bytes:
+    """A real package whose first central directory entry carries a value zipfile cannot use:
+    a version needed to extract it does not know (NotImplementedError as the archive opens), or a
+    ZIP64 local header offset of 2**63, one past what a seek accepts (OverflowError as the member
+    is read)."""
+    buffer = io.BytesIO()
+    with (
+        zipfile.ZipFile(io.BytesIO(build_docx("<w:p/>"))) as source,
+        zipfile.ZipFile(buffer, "w") as target,
+    ):
+        for index, name in enumerate(source.namelist()):
+            entry = zipfile.ZipInfo(name)
+            if index == 0 and field == "offset":
+                entry.extra = struct.pack("<HHQ", 1, 8, 2**63)  # the ZIP64 extra field
+            target.writestr(entry, source.read(name))
+    data = bytearray(buffer.getvalue())
+    directory = struct.unpack_from("<I", data, len(data) - 6)[0]  # from the end record
+    if field == "version":
+        struct.pack_into("<H", data, directory + 6, 205)  # "zip file version 20.5"
+    else:
+        struct.pack_into("<I", data, directory + 42, 0xFFFFFFFF)  # read the offset from ZIP64
+    return bytes(data)
+
+
+@pytest.mark.parametrize("field", ["version", "offset"])
+def test_an_archive_zipfile_cannot_open_fails_its_job_and_never_gives_500(
+    client: TestClient, field: str
+) -> None:
+    """About 2 percent of random byte flips of a DOCX hit the version case, which was a 500."""
+    token = open_session(client)
+    _, job_id = upload(client, token, package_with_bad_entry(field))
+    job = settled(client, token, job_id)
+    assert (job["status"], job["error"]["code"]) == ("failed", "MALFORMED_FILE")
 
 
 def test_a_refusal_never_repeats_the_name_or_the_content(client: TestClient) -> None:

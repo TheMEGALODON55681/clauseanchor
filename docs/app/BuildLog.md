@@ -4875,3 +4875,74 @@ Line ends: CRLF in `README.md`, `Phases.md` and this log. `ReadmeClaims.md` is n
 2. `docs: rebuild the README with a live session, refusals and numbers`, body `Add a replayed demo, a numbered session, a refusal run, the numbers, diagrams and a claims table.` Files: `README.md`, `docs/app/BuildLog.md`, `docs/app/Phases.md`, `docs/app/ReadmeClaims.md`, `docs/assets/readme/architecture-dark.png`, `docs/assets/readme/architecture-light.png`, `docs/assets/readme/demo.gif`, `docs/assets/readme/gauntlet.gif`, `docs/assets/readme/numbers-dark.png`, `docs/assets/readme/numbers-light.png`, `docs/assets/readme/partial-dark.png`, `docs/assets/readme/partial-light.png`, `docs/assets/readme/refusals-dark.png` and `docs/assets/readme/refusals-light.png`.
 
 Next action: Aryan reads the README on GitHub, checks that both Mermaid diagrams draw, commits and pushes. Then 4-C.
+
+## 2026-11-27: Part 5-A1, an archive zipfile cannot open gives a 500
+
+Brief: `.handoff/5-A_test_hardening_prompt.md`, part 5-A1. The evidence is in section 5 of `.handoff/5-0_status_and_test_report.md`. Only `backend/` and `docs/app/` changed. No server and no browser ran, and nothing was installed.
+
+### Start
+
+- `git status` printed a clean tree on `main`, and `git log --oneline -5` began at `6ff0011`, which is HEAD. That matched the brief.
+- Windows baselines before any change: backend 1788 passed and 27 skipped in 230.24 s (`backend/.venv`, Python 3.12.10), frontend 179 passed. Both match the last entry.
+- Linux before: 1761 passed, 2 failed and 34 skipped, from the 27 November test pass on another machine. Not rerun here. 5-A2 sets up the first Linux run on this laptop, and that run will include this part's tests.
+
+### The cause
+
+- `detect_type` (`app/parsing/detect.py`) caught `BadZipFile` and `ValueError`. While zipfile reads the central directory (`_RealGetContents`), it raises `NotImplementedError("zip file version N")` for an entry whose "version needed to extract" is above 63. The API answered 500 `INTERNAL_ERROR`. `parse_document` calls `detect_type` first, so in the parse child the same file escaped as `NotImplementedError` and the parent reported `PARSE_FAILED`. The DOCX reader was not the gap: its tuple has caught `NotImplementedError` through `RuntimeError` since 1-D.
+- What else a hostile archive can raise, read from the stdlib source (Python 3.12.10, `zipfile/__init__.py`):
+  - `ZipFile(...)` and `namelist()`, which `detect_type` runs: `BadZipFile`, `NotImplementedError` and `UnicodeDecodeError`, a `ValueError`. The central directory starts at the end record's place minus the directory's size, so it never lies past the end of the data, and no seek or read there can overflow.
+  - `open()` and a member read, which the DOCX reader's `_unpack` runs: `BadZipFile`, `NotImplementedError` (flag bits 5 and 6, an unknown method), `RuntimeError` (an encrypted member), `ValueError` (a negative seek), `zlib.error` and `EOFError`. It also raises `OverflowError` when a ZIP64 extra field puts the local header at 2**63 or past it, because the seek takes a C `ssize_t`. The tuple lacked `OverflowError`, so `parse_document` let it out.
+- A probe of nine hand-built archives confirmed both escapes and found no third: the version field at 64 and at 205, flag bits 5 and 6, ZIP64 end records with a huge directory size or offset, and a ZIP64 header offset of 2**62 and of 2**63 + 5.
+
+### What changed
+
+- `app/parsing/detect.py`: `NotImplementedError` joins the catch and maps to `MALFORMED_FILE`. The upload is then accepted and its parse job fails with `MALFORMED_FILE`, which is what `API.md` says for a ZIP that cannot be read.
+- `app/parsing/docx.py`: `OverflowError` joins `_LIBRARY_ERRORS`.
+- `tests/test_documents_api.py`: `package_with_bad_entry` builds a real package and patches its first central directory entry. `test_an_archive_zipfile_cannot_open_fails_its_job_and_never_gives_500` posts it with each field and expects a failed job with `MALFORMED_FILE`.
+- `parser_version` stays 1.4.0. No file that parsed before gives other output (`ParserContract.md` 2.1), and `MALFORMED_FILE` covers an unreadable archive there (section 9) and in `API.md`. `API.md`, `ParserContract.md` and `Architecture.md` are unchanged.
+- Not added: `NotImplementedError` in the DOCX tuple, which the brief suggested. `RuntimeError`, its base class, covers it, and 1-D took it out of the tuple as redundant.
+
+### Tests
+
+| Run | Result |
+|---|---|
+| Red, the new test before the fix | 2 failed. `version`: the upload answered 500 `INTERNAL_ERROR`, and the log read `unhandled NotImplementedError`. `offset`: the job failed with `PARSE_FAILED` |
+| Green, the new test after the fix | 2 passed |
+| Fuzz, seed 20261127, 2,000 mutants of a 1,208 byte synthetic DOCX with 1 to 40 random bytes changed in each, through `detect_type` and `parse_document` | HEAD: 48 `NotImplementedError` escaped from each. After the fix: none. `parse_document` gave 1,456 `MALFORMED_FILE`, 475 `UNSUPPORTED_TYPE`, 60 `ARCHIVE_UNSAFE` and 9 parses |
+| Fuzz, same seed, one byte changed in each | HEAD: 1 escaped from each. After the fix: none, with 255 parses |
+| Backend, Windows, after the fix | 1790 passed and 27 skipped in 134.78 s: the 1788 of the baseline and the two new cases |
+| `ruff format --check`, `ruff check` | clean |
+
+HEAD ran from a `git archive` copy in a scratch folder. The fuzz ran as a scratch script and is not a test, because 5-A5 adds the committed fuzz test.
+
+### Reviews
+
+- Over-engineering review of the diff: nothing to cut. One docstring now says where zipfile raises each exception. Kept: the helper rebuilds the package through zipfile, because the ZIP64 field has to sit in the central record, and writing that record by hand is longer.
+- Copy passes over the new docs prose, in this order: copywriting, copy-editing, stop-slop. They split one 43-word sentence, dropped "already" twice, and turned two passives active. No number, path or quoted string changed.
+
+### Checks
+
+| Check | Result |
+|---|---|
+| Attribution scrub (Rules section 1, as written) | no output |
+| Tool-name grep, both forms | no output. A control string (`ponytail`) matched the pattern |
+| Dash scan, U+2010 to U+2015 and U+2212, with a control string | control found. 0 hits in the three backend files, `Phases.md` and this file after the entry was written |
+
+Line ends: LF in the three backend files, CRLF in `Phases.md` and this log. Each edit kept its file's ending.
+
+### Processes
+
+- Servers 0 and browsers 0. 7 processes started and 7 closed: 6 `pytest` runs (the baseline, red, green, the full run, the tests that read the docs, and the new tests once more after the last edit) and 1 `pnpm test`. Each ran in the foreground and exited on its own. The short `git`, `grep`, `ruff` and `python` commands, the probe and the fuzz among them, are not counted. Git was read-only: `status`, `diff`, `log` and `archive`.
+
+### Seen and left alone
+
+- `detect_type` does not silence zipfile's warnings, where the DOCX reader does. The one warning its path can raise, `Empty unicode path extra field (0x7075)`, is a fixed string with no file content, so nothing leaks.
+- No Linux run in this part. 5-A2 records the first one on this laptop.
+
+### Suggested commit
+
+`fix(parser): report archives zipfile cannot open as MALFORMED_FILE`, body `An unknown ZIP version gave a 500 and a ZIP64 offset past 2**63` / `crashed the parse child. Both now end as MALFORMED_FILE.` Files: `backend/app/parsing/detect.py`, `backend/app/parsing/docx.py`, `backend/tests/test_documents_api.py`, `docs/app/BuildLog.md` and `docs/app/Phases.md`.
+
+### Next action
+
+Aryan commits and pushes. Then 5-A2, the memory-cap code on Linux.

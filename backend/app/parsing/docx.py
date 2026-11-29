@@ -49,6 +49,7 @@ _LIBRARY_ERRORS = (
     zipfile.BadZipFile,
     zlib.error,
     EOFError,  # a deflate stream that ends early
+    OverflowError,  # a ZIP64 member offset past what a seek accepts
     etree.LxmlError,
     OpcError,
     PythonDocxError,

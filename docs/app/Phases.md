@@ -743,6 +743,22 @@ Needs: the frontend on the real client, and Tanishq's real analyzer and artifact
   - 3-D, manual review. Flip `available.manualReview` and fill `getManualReview`.
 - [ ] **4-R** Phase review, then root docs and README merge (coordinated with Tanishq)
 
+## Phase 5: Hardening after the 27 November test pass
+
+A test pass on 27 November 2026 found two bugs and two gaps in the test setup (`.handoff/5-0_status_and_test_report.md`). 5-A fixes them, keeps the probes as tests and adds a CI test job. It overrides `Rules.md` section 1 in two places: `.github/workflows/` may change in 5-A4 only, and `ml/tests/` in 5-A3 only. It closes SA15 and part of SA9 (`SystemAudit.md`). 5-B to 5-E have their own briefs and join this list when they start.
+
+- [x] **5-A1** An archive zipfile cannot open gives a 500
+  `fix(parser): report archives zipfile cannot open as MALFORMED_FILE`
+  `detect_type` now maps zipfile's `NotImplementedError` (a "version needed to extract" it does not know) to `MALFORMED_FILE`. The API accepts the upload, and its parse job fails with that code, as `API.md` says for a ZIP that cannot be read. Before, the API answered 500. Reading the stdlib's `_RealGetContents` and `open` found one more escape: a ZIP64 extra field that puts a member's local header at 2**63 or past it makes the seek raise `OverflowError`, which crashed the parse child (`PARSE_FAILED`). The DOCX reader's tuple now lists it. That tuple has caught `NotImplementedError` through `RuntimeError` since 1-D, so it needed no new line for the version case. One API test covers both. A seeded fuzz of 2,000 byte-flip mutants through `detect_type` and `parse_document` raised nothing but `ParseError`, where HEAD let 48 through. `parser_version` stays 1.4.0, because no file that parsed before changes.
+- [ ] **5-A2** On Linux a memory-cap kill is reported as a malformed file
+  `CappedProcess.peak_bytes()` returns `None` on POSIX, so the peak rule in `ParseQueue._read` never fires and the code becomes `MALFORMED_FILE`. Production runs on Linux.
+- [ ] **5-A3** The ML suite does not run on a fresh clone
+  30 of 556 `unittest` cases need gitignored assets, and pytest collects the helper `test_bundle`. The part also records that Aryan owns `ml/` and `docs/ml/`.
+- [ ] **5-A4** A CI test job
+  A `test` job that runs every suite on `ubuntu-24.04` before the image job and blocks it, with every action pinned by commit SHA.
+- [ ] **5-A5** Keep the probes as tests
+  Fuzz, loop, stress and black-box tests built from the probe battery, and one branch coverage measurement over `backend/app/`.
+
 ---
 
 ## Frontend track
