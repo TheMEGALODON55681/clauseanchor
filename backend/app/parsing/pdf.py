@@ -279,6 +279,9 @@ def _read(data: bytes) -> tuple[list[_Page], bool]:
             )
     except PdfminerException as error:
         wrapped = error.args[0] if error.args else None
+        # pdfplumber wraps a refused allocation too, which the parse child must still see
+        if isinstance(wrapped, MemoryError):
+            raise MemoryError from None
         if isinstance(wrapped, PDFPasswordIncorrect):
             raise ParseError(ErrorCode.ENCRYPTED_PDF) from None
         raise ParseError(ErrorCode.MALFORMED_FILE) from None

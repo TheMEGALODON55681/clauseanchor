@@ -656,7 +656,7 @@ def test_a_timeout_through_the_api(make_client: MakeClient, hanging: Callable[[]
 
 
 def test_a_memory_kill_through_the_api(make_client: MakeClient) -> None:
-    client = make_client(parse_memory_mib=64)
+    client = make_client(parse_memory_mib=96)
     token = open_session(client)
     _, job_id = upload(client, token, build_docx("<w:p/>" * 700_000))
     assert settled(client, token, job_id)["error"]["code"] == "PARSE_MEMORY_LIMIT"

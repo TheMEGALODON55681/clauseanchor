@@ -43,6 +43,24 @@ def test_a_memory_error_is_the_memory_code(monkeypatch: pytest.MonkeyPatch) -> N
     assert parse_worker.run(b"anything") == {"error": "PARSE_MEMORY_LIMIT"}
 
 
+@pytest.mark.parametrize("where", ["opening the document", "laying out a page"])
+def test_a_memory_error_inside_pdfminer_is_the_memory_code(
+    monkeypatch: pytest.MonkeyPatch, fixture_bytes: dict[str, bytes], where: str
+) -> None:
+    # pdfplumber wraps every exception from pdfminer, a refused allocation included
+    import pdfplumber.pdf
+    from pdfminer.pdfinterp import PDFPageInterpreter
+
+    def refuse(*args: object, **kwargs: object) -> None:
+        raise MemoryError
+
+    if where == "opening the document":
+        monkeypatch.setattr(pdfplumber.pdf, "PDFDocument", refuse)
+    else:
+        monkeypatch.setattr(PDFPageInterpreter, "process_page", refuse)
+    assert parse_worker.run(fixture_bytes["simple.pdf"]) == {"error": "PARSE_MEMORY_LIMIT"}
+
+
 def test_blocks_plus_nodes_over_the_limit_give_an_error_and_no_document(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -84,6 +102,9 @@ def test_the_real_child_reads_stdin_and_writes_one_ascii_json_object(
     assert done.stdout.isascii()
     sent = json.loads(done.stdout)
     assert from_json(sent["document"]) == parse_document(fixture_bytes["latin_unicode.pdf"])
+    # Linux alone gives a process its own peak, and Windows reads it from the job instead
+    assert ("peak" in sent) == (sys.platform == "linux")
+    assert sent.get("peak", 1) > 0
 
 
 def test_the_real_child_reports_a_parser_error_with_exit_status_zero(
@@ -91,4 +112,6 @@ def test_the_real_child_reports_a_parser_error_with_exit_status_zero(
 ) -> None:
     done = child(fixture_bytes["malformed.pdf"])
     assert done.returncode == 0
-    assert json.loads(done.stdout) == {"error": ErrorCode.MALFORMED_FILE.value}
+    sent = json.loads(done.stdout)
+    sent.pop("peak", None)  # the test above covers it
+    assert sent == {"error": ErrorCode.MALFORMED_FILE.value}

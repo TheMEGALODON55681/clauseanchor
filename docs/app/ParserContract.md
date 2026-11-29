@@ -6,7 +6,7 @@ The exact output of the parser, for the analysis core and the annotation tool. T
 
 ## 1. How to read this file
 
-Entry point: `parse_document(data: bytes) -> ParsedDocument`. It either returns a document or raises `ParseError`, whose `code` is one of the error codes in section 9. A rejected file returns no document.
+Entry point: `parse_document(data: bytes) -> ParsedDocument`. It either returns a document or raises `ParseError`, whose `code` is one of the error codes in section 9. A rejected file returns no document. A refused allocation is not a file error. It leaves as `MemoryError`, even when pdfplumber wraps it, and the API's parse child reports it as `PARSE_MEMORY_LIMIT` (5-A2). **new**
 
 The **Since** column and the tags in the text compare each item with the first message (30 September, nine points) and with the original spec it refined (`Architecture.md` section 4 and the Phase 1 handoff). Every item tagged `refined` or `new` is a change since the first message.
 

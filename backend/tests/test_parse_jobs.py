@@ -20,11 +20,34 @@ from tests.fixtures.build import build_docx
 from tests.synthetic import FakeClock, process_alive, wait_until
 
 TTL = 3600
+# Small enough that the DOCX bomb below needs twice as much. Not 64: on Linux a parse child's
+# address space starts near 60 MiB, which left a plain file within 1 MiB of the 95 percent rule.
+SMALL_CAP_MIB = 96
 SLOW = [
     sys.executable,
     "-c",
     "import time, runpy; time.sleep(0.8);"
     " runpy.run_module('app.parse_worker', run_name='__main__')",
+]
+# The real child, but its parse fills the cap and then reports the refused allocation as a read
+# error, which is what lxml did on Linux on 27 November. Whether a real refusal reaches Python as
+# MemoryError or lxml's error depends on where in the address space it lands.
+SWALLOWS = [
+    sys.executable,
+    "-c",
+    "import sys\n"
+    "from app import parse_worker\n"
+    "from app.parsing import ErrorCode, ParseError\n"
+    "def swallow(data):\n"
+    "    held = []\n"
+    "    try:\n"
+    "        while True:\n"
+    "            held.append(bytearray(1024 * 1024))\n"
+    "    except MemoryError:\n"
+    "        held.clear()\n"
+    "    raise ParseError(ErrorCode.MALFORMED_FILE)\n"
+    "parse_worker.parse_document = swallow\n"
+    "sys.exit(parse_worker.main())\n",
 ]
 Rig = Callable[..., tuple[Store, ParseQueue]]
 
@@ -155,11 +178,22 @@ def test_a_child_that_hangs_is_killed_at_the_wall_clock_limit(
 def test_a_parse_that_reaches_the_memory_cap_fails_with_the_memory_code(
     rig: Rig, spawned: list[subprocess.Popen[bytes]]
 ) -> None:
-    store, queue = rig(parse_memory_mib=64)
+    store, queue = rig(parse_memory_mib=SMALL_CAP_MIB)
     bomb = build_docx("<w:p/>" * 700_000)  # about 4 MB of empty paragraphs, 130 MiB in lxml
     session, _, job_id = upload(store, queue, bomb)
     done = finished(store, session, job_id)
     # lxml reports the refused allocation as a read error, so the child says MALFORMED_FILE
+    assert (done.status, done.error) == ("failed", "PARSE_MEMORY_LIMIT")
+    assert spawned[0].poll() is not None
+
+
+def test_a_child_that_reports_a_refused_allocation_as_a_read_error_gets_the_memory_code(
+    rig: Rig, monkeypatch: pytest.MonkeyPatch, spawned: list[subprocess.Popen[bytes]]
+) -> None:
+    monkeypatch.setattr(parse_jobs, "WORKER_ARGS", SWALLOWS)
+    store, queue = rig(parse_memory_mib=SMALL_CAP_MIB)
+    session, _, job_id = upload(store, queue, b"anything")
+    done = finished(store, session, job_id)
     assert (done.status, done.error) == ("failed", "PARSE_MEMORY_LIMIT")
     assert spawned[0].poll() is not None
 
@@ -177,14 +211,14 @@ def test_each_child_starts_under_the_configured_cap(
         return real(args, memory_bytes)
 
     monkeypatch.setattr(parse_jobs, "CappedProcess", spy)
-    store, queue = rig(parse_memory_mib=64)
+    store, queue = rig(parse_memory_mib=SMALL_CAP_MIB)
     session, _, job_id = upload(store, queue, fixture_bytes["simple.docx"])
     assert finished(store, session, job_id).status == "succeeded"
-    assert caps == [64 * 1024 * 1024]
+    assert caps == [SMALL_CAP_MIB * 1024 * 1024]
 
 
 def test_a_small_file_fits_the_same_small_cap(rig: Rig, fixture_bytes: dict[str, bytes]) -> None:
-    store, queue = rig(parse_memory_mib=64)
+    store, queue = rig(parse_memory_mib=SMALL_CAP_MIB)
     session, _, job_id = upload(store, queue, fixture_bytes["simple.docx"])
     assert finished(store, session, job_id).status == "succeeded"
 

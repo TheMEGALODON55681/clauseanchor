@@ -128,6 +128,30 @@ ruff check .
 pytest
 ```
 
+### Test on Linux
+
+Production runs on Linux, where the memory cap is `RLIMIT_AS` and the parse child reports its own peak. After any change to parsing or to the parse child, run the backend suite there too. On Windows, use WSL2 with Ubuntu 24.04, which has Python 3.12.3. Work in a copy inside Linux, so the Windows checkout and its `.venv` stay untouched.
+
+From the repo root in Git Bash, pack the tracked files and any new ones as they are on disk:
+
+```bash
+git ls-files -z --cached --others --exclude-standard | tar --null -T - -cf "$TEMP/clauseanchor.tar"
+```
+
+Then, in `wsl -d Ubuntu-24.04 -u root`, with your Windows user name in the path:
+
+```bash
+apt-get update && apt-get install -y python3.12-venv
+rm -rf ~/ca && mkdir -p ~/ca/repo
+tar -xf "/mnt/c/Users/<you>/AppData/Local/Temp/clauseanchor.tar" -C ~/ca/repo
+python3.12 -m venv ~/ca/venv
+cd ~/ca/repo/backend
+~/ca/venv/bin/pip install -r requirements-dev.txt -c constraints.txt
+~/ca/venv/bin/python -m pytest
+```
+
+When you finish, run `wsl --terminate Ubuntu-24.04` from Windows to give back the memory.
+
 ## Frontend
 
 The frontend is a React app that shows a contract, marks findings in the margin and quotes the passages behind them. Its code lives in `frontend/`. It reads and writes through the backend API at `/api/v1`. Five features have no endpoint yet and show a "Not available in this build yet" state: your side in the contract, the PDF report, the accuracy figures, the sample contract and the manual review list. Phase 3 adds them.

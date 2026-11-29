@@ -747,11 +747,19 @@ Needs: the frontend on the real client, and Tanishq's real analyzer and artifact
 
 A test pass on 27 November 2026 found two bugs and two gaps in the test setup (`.handoff/5-0_status_and_test_report.md`). 5-A fixes them, keeps the probes as tests and adds a CI test job. It overrides `Rules.md` section 1 in two places: `.github/workflows/` may change in 5-A4 only, and `ml/tests/` in 5-A3 only. It closes SA15 and part of SA9 (`SystemAudit.md`). 5-B to 5-E have their own briefs and join this list when they start.
 
+The phase-start review on 29 November changed the brief in four places (`BuildLog.md`, 5-A2):
+
+- 5-A2: in place of `os.wait4`, the child reports its own `VmPeak`, and the parent reads it when the platform gives no peak. `ru_maxrss` counts resident pages, while `RLIMIT_AS` caps address space. Popen also reads a child reaped elsewhere as exit status 0.
+- 5-A2: the PDF reader passes on a `MemoryError` that pdfplumber wraps. That wrapping turned files B, C and D of the 27 November probe into `MALFORMED_FILE` on every platform.
+- 5-A4: the test job gets its own `test.yml`, which runs on every push and pull request, and `image.yml` calls it before the image job. The ML job installs CPU torch from the CPU index first, then `ml/requirements-baseline.txt`.
+- 5-A5: `python -m trace` counts lines, not branches, so it cannot stand in for branch coverage. The start of 5-A5 settles whether a one-time measurement needs a committed dependency.
+
 - [x] **5-A1** An archive zipfile cannot open gives a 500
   `fix(parser): report archives zipfile cannot open as MALFORMED_FILE`
   `detect_type` now maps zipfile's `NotImplementedError` (a "version needed to extract" it does not know) to `MALFORMED_FILE`. The API accepts the upload, and its parse job fails with that code, as `API.md` says for a ZIP that cannot be read. Before, the API answered 500. Reading the stdlib's `_RealGetContents` and `open` found one more escape: a ZIP64 extra field that puts a member's local header at 2**63 or past it makes the seek raise `OverflowError`, which crashed the parse child (`PARSE_FAILED`). The DOCX reader's tuple now lists it. That tuple has caught `NotImplementedError` through `RuntimeError` since 1-D, so it needed no new line for the version case. One API test covers both. A seeded fuzz of 2,000 byte-flip mutants through `detect_type` and `parse_document` raised nothing but `ParseError`, where HEAD let 48 through. `parser_version` stays 1.4.0, because no file that parsed before changes.
-- [ ] **5-A2** On Linux a memory-cap kill is reported as a malformed file
-  `CappedProcess.peak_bytes()` returns `None` on POSIX, so the peak rule in `ParseQueue._read` never fires and the code becomes `MALFORMED_FILE`. Production runs on Linux.
+- [x] **5-A2** On Linux a memory-cap kill is reported as a malformed file
+  `fix(jobs): report a memory-cap hit on Linux as PARSE_MEMORY_LIMIT`
+  The parse child now adds `peak`, its `VmPeak` from `/proc/self/status`, to its answer on Linux, and `ParseQueue._read` reads it when `CappedProcess` gives no peak. The Windows job-object path is unchanged. A probe on 29 November in WSL2 (Ubuntu 24.04, Python 3.12.3) measured the DOCX bomb at a 64 MiB cap: `ru_maxrss` reached 75 percent of the cap, and `VmPeak` 98 percent. The PDF reader also passes on a `MemoryError` that pdfplumber wraps, so files B, C and D now end as `PARSE_MEMORY_LIMIT`: their peak stops at 90 percent, below the 95 percent line. The tests' small cap moved from 64 to 96 MiB, because a plain parse child starts at 60 MiB of address space, which is 93 percent of 64. At 96 MiB the bomb takes lxml's path on Linux, and HEAD fails both tests from the brief there. A new test child fills the cap and then reports `MALFORMED_FILE`. That test fails on HEAD on Linux, wherever a real refusal lands. `parser_version` stays 1.4.0, because no file that parsed before changes.
 - [ ] **5-A3** The ML suite does not run on a fresh clone
   30 of 556 `unittest` cases need gitignored assets, and pytest collects the helper `test_bundle`. The part also records that Aryan owns `ml/` and `docs/ml/`.
 - [ ] **5-A4** A CI test job

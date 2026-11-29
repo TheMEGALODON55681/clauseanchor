@@ -4946,3 +4946,112 @@ Line ends: LF in the three backend files, CRLF in `Phases.md` and this log. Each
 ### Next action
 
 Aryan commits and pushes. Then 5-A2, the memory-cap code on Linux.
+
+## 2026-11-29: Part 5-A2, on Linux a memory-cap kill is reported as a malformed file
+
+Brief: `.handoff/5-A_test_hardening_prompt.md`, part 5-A2, with the changes from the phase-start review below. Only `backend/` and `docs/app/` changed. No server and no browser ran, and nothing was installed on Windows.
+
+### Start
+
+- 5-A1 is committed and pushed as `312c658`, which is HEAD. `git status` showed a clean tree before this part.
+- Windows before: 1790 passed and 27 skipped, the count 5-A1 recorded on the same HEAD. Not rerun.
+- Linux before, the first run on this laptop: 1765 passed, 0 failed and 34 skipped in 39.92 s, on HEAD. The 27 November run had 1761 passed and 2 failed, and 5-A1 added 2 cases since.
+
+### How the Linux runs were made
+
+- WSL2 with Ubuntu 24.04.5 (`ubuntu-24.04.5-wsl-amd64.wsl` from releases.ubuntu.com, 389 MB). Aryan installed it and made its user. Python 3.12.3, lxml 6.1.3, the same Python as the `ubuntu-24.04` CI runner.
+- Everything ran as root inside the distro, in copies under `/root/ca`. HEAD came from `git -c core.autocrlf=false archive HEAD`. The working tree came from `git ls-files -z --cached --others --exclude-standard` piped into `tar`. One venv, `/root/ca/venv`, from `requirements-dev.txt -c constraints.txt` after `apt-get install python3.12-venv`. Nothing in Linux touched the Windows checkout or `backend/.venv`.
+- `Development.md` now has these steps as "Test on Linux".
+
+### Phase-start review (Rules section 7)
+
+The plan review ran over 5-A2 to 5-A5 before any 5-A2 code. Aryan answered four questions, and `Phases.md` records the changes under Phase 5. The findings:
+
+- 5-A2: `os.wait4` gives `ru_maxrss`, which counts resident pages. `RLIMIT_AS` caps address space, which also counts every mapped library page the child never touches. The 27 November probe had files B, C and D at the 1,536 MiB cap with 89 percent resident.
+- 5-A2: subprocess's `_try_wait` turns `ChildProcessError` into exit status 0, and `communicate()` reaps the child before `peak_bytes()` runs. A `wait4` design would have to replace Popen's reaping through a private method, or lose the return code.
+- 5-A2: pdfplumber wraps every exception from pdfminer in `PdfminerException` (`pdfplumber/pdf.py` line 51, `page.py` line 267), `MemoryError` included, and `pdf.py` mapped that to `MALFORMED_FILE` on every platform.
+- 5-A3: the ML tests import torch and transformers, and reach scikit-learn, pandas and scipy through the scripts. On this laptop Application Control blocks scikit-learn, so "0 errors" holds in full on Linux only.
+- 5-A4: `image.yml` runs on a manual dispatch or a `v*` tag only. The test job moves to its own `test.yml`, run on every push and pull request and called from `image.yml`. The ML job needs `requirements-baseline.txt`, after CPU torch from the CPU index.
+- 5-A5: `python -m trace` counts lines, not branches. Whether the one coverage measurement needs a committed dependency waits for the start of 5-A5.
+- The review's second-model step did not run, because the phase rules allow no external reviewer.
+
+### The probe
+
+`peak_probe.py` (scratch, not committed) ran each file through `parse_worker.run` in a child under `RLIMIT_AS`, as `CappedProcess` starts it. The child printed its code, the exception the parser swallowed, and its `VmPeak`. The parent reaped it with `os.wait4` for `ru_maxrss`. One child at a time. Shares are of the cap:
+
+| File | Cap | `ru_maxrss` | `VmPeak` | Code on HEAD | Code after |
+|---|---|---|---|---|---|
+| plain DOCX | 64 MiB | 68 percent | 93.4 percent | parsed | parsed |
+| DOCX bomb, 700,000 empty paragraphs | 64 MiB | 75 percent | 98.2 percent | `PARSE_MEMORY_LIMIT` | `PARSE_MEMORY_LIMIT` |
+| plain DOCX | 96 MiB | 45 percent | 61.3 percent (58.9 MiB) | | parsed |
+| DOCX bomb | 96 MiB | 83 percent | 100 percent | | `MALFORMED_FILE` from the child alone |
+| PDF control | 1,536 MiB | 2.8 percent | 3.9 percent | parsed | parsed |
+| PDF B, C and D | 1,536 MiB | 89 percent | 90 percent | `MALFORMED_FILE` | `PARSE_MEMORY_LIMIT` |
+
+From the probe:
+
+- The brief's `ru_maxrss` never reached 95 percent at a cap hit. `VmPeak` did for the DOCX bomb.
+- At 64 MiB on this machine, the bomb's refused allocation reached Python as `MemoryError`, so HEAD gave the right code without the fix. On the 27 November machine lxml caught it. Where a refusal lands in the address space decides which.
+- B, C and D stop at 90 percent, because the refused request is bigger than 5 percent of the cap. Only the `MemoryError` unwrap gets them the right code.
+- A plain child holds 60 MiB of address space before it reads a byte: 93 percent of a 64 MiB cap, 1 MiB under the rule.
+
+### What changed
+
+- `app/parse_worker.py`: `peak_bytes()` reads `VmPeak` from `/proc/self/status`, and `main()` adds it to the answer as `peak`. Only the child can read it, because the kernel drops it at exit. Without `/proc`, as on Windows, it adds nothing.
+- `app/services/parse_jobs.py`: `_read` parses the answer first, and takes its `peak` when `CappedProcess` gives none. The 95 percent rule then runs as before. A `peak` that is not an integer is ignored.
+- `app/parsing/pdf.py`: a `PdfminerException` that wraps a `MemoryError` raises `MemoryError`, which the child answers as `PARSE_MEMORY_LIMIT`.
+- `app/services/memcap.py`: the `peak_bytes` docstring points to the child's report. The Windows job-object path is unchanged, and `os.wait4` is not used.
+- Tests: `test_a_memory_error_inside_pdfminer_is_the_memory_code` covers both pdfplumber wrap sites. `test_a_child_that_reports_a_refused_allocation_as_a_read_error_gets_the_memory_code` runs the real `parse_worker.main` with a parse that fills the cap and then raises `MALFORMED_FILE`, which is what lxml did on 27 November. The real child test checks that `peak` comes on Linux and only there. `SMALL_CAP_MIB` moves the small-cap tests from 64 to 96 MiB: the bomb still needs about twice that, and a plain file keeps 31 MiB of room.
+- `parser_version` stays 1.4.0: no file that parsed before gives other output, as with 5-A1.
+- Docs: `Architecture.md` (parse child, memory kill rule, layout), `API.md` section 9 (what counts as a memory kill), `ParserContract.md` section 1 (`MemoryError` is not a file error), `Development.md` (Test on Linux), `Phases.md` (the review changes and the 5-A2 tick).
+
+### Tests
+
+| Run | Result |
+|---|---|
+| Red, Windows: the pdfminer `MemoryError` test before the `pdf.py` change | 2 failed: `MALFORMED_FILE` at both wrap sites |
+| HEAD, Linux, the brief's two tests at 64 MiB | 5 runs, 2 passed each time. Not red on this machine, see the probe |
+| HEAD code, Linux, the brief's two tests with only their cap at 96 MiB | 2 failed: `MALFORMED_FILE` |
+| Red, Linux: the cap-filling child test, before the `parse_worker` and `parse_jobs` changes | 1 failed: `MALFORMED_FILE` |
+| The same test, Windows, before those changes | 1 passed: the job peak catches it, so the bug is Linux only |
+| Linux, after | 1768 passed and 34 skipped in 36.68 s |
+| Windows, after | 1793 passed and 27 skipped in 248.08 s |
+| `ruff format --check`, `ruff check` | clean |
+
+The 3 new cases account for both rises: 1765 to 1768 on Linux and 1790 to 1793 on Windows. The 7 more skips on Linux are tests marked for Windows.
+
+### Reviews
+
+- Over-engineering review of the diff: lean, nothing to cut. Kept: the `isinstance` checks in `_read`, which guard what crosses from the child; the 13-line child script, the smallest real child that fills its cap on both systems; and the literal 96 in `test_documents_api.py`, since an import between test modules costs more than the repeat.
+- Copy passes over the new docs prose and this entry, in this order: copywriting, copy-editing, stop-slop. They split a 33-word sentence, moved "in place of `os.wait4`" to the front of its sentence, gave three sentences a clear subject, and cut two setup phrases and two adverbs. No number, path or quoted string changed.
+
+### Checks
+
+| Check | Result |
+|---|---|
+| Attribution scrub (Rules section 1, as written) | no output |
+| Tool-name grep, both forms | no output. A control string (`ponytail`) matched the pattern |
+| Dash scan, U+2010 to U+2015 and U+2212, with a control string | control found. 0 hits in the 13 changed files, this log included |
+
+Line ends: LF in the seven backend files and `Development.md`, CRLF in `API.md`, `Architecture.md`, `BuildLog.md`, `ParserContract.md` and `Phases.md`. Each edit kept its file's ending.
+
+### Processes
+
+- Servers 0 and browsers 0. The WSL distro started twice and stopped twice through `wsl --terminate Ubuntu-24.04`, and `wsl --list --verbose` showed it `Stopped` each time.
+- 18 `pytest` runs, each in the foreground until it exited. 7 on Windows: the pdfminer test red and green, the cap-filling test before the fix, two full runs, and the doc tests twice after this entry was written. 11 in Linux: the HEAD run, five repeats of the brief's two tests, the red cap-filling test, three full runs of the working tree, and HEAD at 96 MiB.
+- Inside the distro the 14 probe children, the input generators, `apt-get` and `pip` all exited before it stopped. Git was read-only: `status`, `diff`, `log`, `ls-files` and `archive`.
+
+### Seen and left alone
+
+- On Linux a child that crashes at its cap, for example a C library that aborts, writes no answer and no peak, so its job fails as `PARSE_FAILED`. Windows still reads the job peak. Not fixed: 5-A5's fuzz and 5-B's bomb tests will show whether a real file does this.
+- 5-B wants a Linux child peak for its ceilings. The child's `peak` is address space, so it carries the 60 MiB a child holds before it reads a byte.
+- `README.md` still says 1788 backend tests, from 25 November. 5-A1 left it too. One update at the end of 5-A saves a README pass in every part.
+- Git warns that LF will become CRLF in the working copy of the changed backend files and `Development.md`. Each file kept its own line endings.
+
+### Suggested commit
+
+`fix(jobs): report a memory-cap hit on Linux as PARSE_MEMORY_LIMIT`, body `The child reports its VmPeak, and the PDF reader re-raises MemoryError.` Files: `backend/app/parse_worker.py`, `backend/app/parsing/pdf.py`, `backend/app/services/memcap.py`, `backend/app/services/parse_jobs.py`, `backend/tests/test_documents_api.py`, `backend/tests/test_parse_jobs.py`, `backend/tests/test_parse_worker.py`, and in `docs/app/`: `API.md`, `Architecture.md`, `BuildLog.md`, `Development.md`, `ParserContract.md` and `Phases.md`.
+
+### Next action
+
+Aryan commits and pushes. Then 5-A3, the ML suite on a fresh clone.

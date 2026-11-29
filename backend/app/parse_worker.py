@@ -2,8 +2,9 @@
 
 It reads one file from stdin, parses it, and writes one JSON object to stdout: `{"document": ...}`
 (the full form of `to_json`) or `{"error": CODE}` for a ParseError, or for a document of more than
-MAX_BLOCKS_AND_NODES blocks and nodes (TOO_MUCH_TEXT). The API parent starts a new
-child for every parse, because the DOCX reader changes the process-wide warnings filter (B13).
+MAX_BLOCKS_AND_NODES blocks and nodes (TOO_MUCH_TEXT). On Linux the object also carries `peak`,
+the most address space the child held, for the parent's memory kill rule. The API parent starts a
+new child for every parse, because the DOCX reader changes the process-wide warnings filter (B13).
 Nothing is written to disk or logged. The parent discards stderr, since library messages can hold
 document text.
 """
@@ -31,10 +32,27 @@ def run(data: bytes) -> dict[str, object]:
         return {"error": "PARSE_MEMORY_LIMIT"}
 
 
+def peak_bytes() -> int | None:
+    """VmPeak: the most address space this process has held, the quantity RLIMIT_AS caps. Only
+    the process itself can read it, since the kernel drops it at exit. None without /proc: on
+    Windows the parent reads the peak from the job instead."""
+    try:
+        with open("/proc/self/status", "rb") as status:
+            lines = status.read().splitlines()
+    except OSError:
+        return None
+    return next(
+        (int(line.split()[1]) * 1024 for line in lines if line.startswith(b"VmPeak:")), None
+    )
+
+
 def main() -> int:
     data = sys.stdin.buffer.read()
+    result = run(data)
+    if (peak := peak_bytes()) is not None:
+        result["peak"] = peak
     # json.dumps escapes every non-ASCII character, so the bytes need no encoding agreement
-    sys.stdout.buffer.write(json.dumps(run(data)).encode("ascii"))
+    sys.stdout.buffer.write(json.dumps(result).encode("ascii"))
     return 0
 
 

@@ -167,14 +167,19 @@ class ParseQueue:
     def _read(
         self, out: bytes, returncode: int, peak: int | None
     ) -> tuple[ParsedDocument | None, str | None]:
+        try:
+            result = json.loads(out)
+        except ValueError:
+            result = None
+        if peak is None and isinstance(result, dict):
+            peak = result.get("peak")  # POSIX: the child's own VmPeak, see parse_worker.peak_bytes
         # lxml turns a refused allocation into a read error and a library can swallow one, so
         # the child's own code is not trusted once it came near its cap.
-        if peak is not None and peak >= CAP_HIT_SHARE * self._memory_bytes:
+        if isinstance(peak, int) and peak >= CAP_HIT_SHARE * self._memory_bytes:
             return None, "PARSE_MEMORY_LIMIT"
         if returncode != 0:
             return None, "PARSE_FAILED"
         try:
-            result = json.loads(out)
             if "error" in result:
                 code = result["error"]
                 return None, code if code in CHILD_CODES else "PARSE_FAILED"
