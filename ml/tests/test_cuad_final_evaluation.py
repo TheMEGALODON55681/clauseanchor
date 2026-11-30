@@ -31,6 +31,9 @@ CONFIG=read_json(REPO/runner.CONFIG)
 POLICY=read_json(REPO/'ml/configs/cuad_candidate_policy_v1.json')
 QUESTIONS=[q for q in read_json(REPO/'ml/configs/category_questions.json')['questions'] if q['cuad_annotated']]
 NOW=datetime(2026,10,29,tzinfo=INDIA)
+# Git ignores it, so a fresh clone skips the tests that read the pinned evaluator.
+needs_reference=unittest.skipUnless((REPO/REFERENCE_DIR).is_dir(),
+    f'missing {REFERENCE_DIR}/ (gitignored): run ml/scripts/prepare_cuad_baseline.py')
 
 
 def spec(path):
@@ -142,6 +145,7 @@ class InputTests(unittest.TestCase):
         self.assertNotIn('gold',args); validate_result(from_dict(result),t['context'])
 
 
+@needs_reference
 class RecordAndMetricTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -221,6 +225,7 @@ class RecordAndMetricTests(unittest.TestCase):
             final.score_all(self.tasks,{'candidate':[],'official':[]},{},self.reference,POLICY)
 
 
+@needs_reference
 class RunnerTests(unittest.TestCase):
     def setUp(self):
         temp=TemporaryDirectory(); self.addCleanup(temp.cleanup); self.repo=Path(temp.name)
@@ -332,6 +337,7 @@ class CounterLike(dict):
     def __missing__(self,k): return 0
 
 
+@needs_reference
 class VerificationTests(unittest.TestCase):
     def setUp(self):
         temp=TemporaryDirectory(); self.addCleanup(temp.cleanup); self.repo=Path(temp.name)
@@ -408,6 +414,7 @@ class VerificationTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError,'evidence changed'): runner.verify_policy(self.repo,config)
 
 
+@needs_reference
 class RealReferenceEngineTests(unittest.TestCase):
     def test_tiny_random_qa_uses_original_reference_path_all_windows_no_grad(self):
         import torch

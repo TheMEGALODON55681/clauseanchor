@@ -39,6 +39,12 @@ from prepare_cuad_features import FeatureTokenizer as ReferenceTokenizer
 from cuad_development import window_candidates as reference_window_candidates
 from validate_cuad_decoder import selections
 
+# Git ignores it, so a fresh clone skips the tests that read it.
+TOKENIZER_ASSETS = REPO / "models/cuad_clean_backbone/roberta-base"
+needs_tokenizer = unittest.skipUnless(
+    TOKENIZER_ASSETS.is_dir(),
+    "missing models/cuad_clean_backbone/roberta-base/ (gitignored): run ml/scripts/prepare_cuad_training_assets.py")
+
 
 class ScriptedLogits:
     """Clearly a test double; receives real tokenizer encodings, not fixtures."""
@@ -62,8 +68,8 @@ class ScriptedLogits:
         return starts, ends
 
 
-def test_bundle(root):
-    assets = REPO / "models/cuad_clean_backbone/roberta-base"
+def write_bundle(root):
+    assets = TOKENIZER_ASSETS
     if not all((assets / n).is_file() for n in TOKENIZER_FILES):
         raise RuntimeError("Pinned tokenizer files are required. Use existing clean backbone assets; do not retrain.")
     (root / "tokenizer").mkdir(parents=True)
@@ -92,12 +98,13 @@ def test_bundle(root):
     return manifest
 
 
+@needs_tokenizer
 class CandidateAnalyzerTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.temp = TemporaryDirectory()
         cls.root = Path(cls.temp.name) / "artifact"
-        cls.manifest = test_bundle(cls.root)
+        cls.manifest = write_bundle(cls.root)
         cls.digest = canonical_sha256(cls.manifest)
         cls.analyzer = CandidateOnlyAnalyzer(cls.root, expected_manifest_sha256=cls.digest)
         cls.real_backend = cls.analyzer._backend
@@ -342,9 +349,9 @@ class FrozenParityTests(unittest.TestCase):
             for name in names:
                 self.assertEqual(actual[name], reference[name], name)
 
+    @needs_tokenizer
     def test_actual_tokenizer_unicode_overflow_and_long_question_parity(self):
-        path = REPO / "models/cuad_clean_backbone/roberta-base"
-        actual, reference = FeatureTokenizer(path), ReferenceTokenizer(path)
+        actual, reference = FeatureTokenizer(TOKENIZER_ASSETS), ReferenceTokenizer(TOKENIZER_ASSETS)
         context = "😊 café e\u0301 ₹500.\r\nCedar services are due.\n" * 160
         question = "Which terms govern? " * 50
         raw, offsets = actual.context(context)
@@ -382,6 +389,7 @@ class FrozenParityTests(unittest.TestCase):
         self.assertEqual([(c["start"], c["end"]) for c in result], [(0, 10)])
 
 
+@needs_tokenizer
 class ExporterTests(unittest.TestCase):
     def setUp(self):
         from cuad_development import POLICY
@@ -399,7 +407,7 @@ class ExporterTests(unittest.TestCase):
         assets = self.repo / "models/cuad_clean_backbone/roberta-base"
         assets.mkdir(parents=True)
         for name in TOKENIZER_FILES:
-            shutil.copyfile(REPO / "models/cuad_clean_backbone/roberta-base" / name, assets / name)
+            shutil.copyfile(TOKENIZER_ASSETS / name, assets / name)
         config = RobertaConfig(vocab_size=50265, hidden_size=16, intermediate_size=24,
                               num_hidden_layers=1, num_attention_heads=2, num_labels=2,
                               max_position_embeddings=514)

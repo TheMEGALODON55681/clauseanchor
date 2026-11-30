@@ -5055,3 +5055,82 @@ Line ends: LF in the seven backend files and `Development.md`, CRLF in `API.md`,
 ### Next action
 
 Aryan commits and pushes. Then 5-A3, the ML suite on a fresh clone.
+
+## 2026-11-30: Part 5-A3, the ML suite does not run on a fresh clone
+
+Brief: `.handoff/5-A_test_hardening_prompt.md`, part 5-A3, with the 5-A3 finding of the phase-start review. The phase overrides `Rules.md` section 1 for `ml/tests/` in this part. `docs/ml/` changed too, because Aryan owns it now. No server and no browser ran, and nothing was installed on Windows. The part started on 29 November and was paused for a shutdown, which cancelled the first venv install in WSL. It resumed on 30 November with a fresh install.
+
+### Start
+
+- 5-A2 is committed and pushed as `bef1174`, which is HEAD. `git status` showed a clean tree before this part.
+- Backend before: 1793 passed and 27 skipped on Windows, 1768 passed and 34 skipped on Linux, as 5-A2 recorded on the same backend code. This part changes no backend file.
+
+### How the ML runs were made
+
+- Linux: WSL2, Ubuntu 24.04, Python 3.12.3, as root, in copies under `/root/ca`. HEAD came from `git -c core.autocrlf=false archive HEAD`. The fixed copy is that archive with this part's six `ml/tests/` files on top. A third copy added empty `models/cuad_clean_backbone/roberta-base/` and `data/external/cuad_baseline/` to the fixed one, to check that the skips lift.
+- One venv, `/root/ca/mlvenv`: `torch==2.9.1` from the CPU index, then `ml/requirements-baseline.txt` and `pytest==9.1.1`. Each copy had `pip install --no-deps -e ./ml` before its run.
+- Windows: the system Python 3.12 as installed, with `PYTHONPATH=ml`, over a HEAD copy in a scratch folder and over the working tree. It has scipy 1.18.0 and torch 2.12.1 against the pins, and no `transformers`.
+- Each run: `python -m unittest discover -s ml/tests`, then `python -m pytest ml/tests -p no:cacheprovider -q -rfEs`.
+
+### What changed
+
+- `ml/tests/test_candidate_analyzer.py`: the helper `test_bundle` is now `write_bundle`, so pytest no longer collects it, there or through the import in `test_candidate_api.py`. `needs_tokenizer` skips when `models/cuad_clean_backbone/roberta-base/` is missing, on `CandidateAnalyzerTests`, `ExporterTests` and one `FrozenParityTests` test.
+- `ml/tests/test_candidate_api.py`: `ActualAppTests` takes the same skip. `test_backend_pin_ignores_only_windows_line_endings` drops its first line, which compared the live `backend/app` with `BACKEND_PIN`, the backend reviewed at `49c2c17` on 31 October. That was HEAD's one failure, and it had nothing to do with assets: 14 backend commits since then make it fail on every machine. `smoke_candidate_api.preflight()` makes the same check before every real smoke run. The test keeps its check on temporary files that only CRLF line endings are ignored. Aryan chose this over leaving it failing or skipping it.
+- `ml/tests/test_candidate_release.py`: its one test that builds the bundle skips on the same folder. The check is local, so that `test_candidate_analyzer`, and torch with it, still loads only inside the test.
+- `ml/tests/test_cuad_final_evaluation.py`: `needs_reference` skips `RecordAndMetricTests`, `RunnerTests`, `VerificationTests` and `RealReferenceEngineTests` when `data/external/cuad_baseline/` is missing.
+- `ml/tests/test_cuad_features.py` and `ml/tests/test_cuad_training_plan.py`: their existing skips now name the missing `tokenizer.json` path.
+- Every skip reason names the missing path and the script that fills it. No other assertion changed.
+- Docs: `Rules.md` section 1 (ownership, with two stale "Tanishq's" in sections 4 and 6), `docs/ml/README_ML.md` (owner, the test installs, the skips), `docs/ml/BuildLog.md` (the counts and every skip reason), `Development.md` (a pointer to the ML commands), `Phases.md` (the 5-A3 tick).
+
+### Tests
+
+| Run | `unittest` | pytest |
+|---|---|---|
+| Linux, HEAD | 556 run: 1 failure, 29 errors, 2 skipped | 529 passed, 27 failed, 46 errors, 19 skipped |
+| Linux, with this part | 600 run: 0 failures, 0 errors, 72 skipped | 530 passed, 89 skipped |
+| Linux, with this part and both folders empty | 556 run: 29 errors, 2 skipped | 530 passed, 26 failed, 44 errors, 19 skipped |
+| Windows, HEAD | 543 run: 3 failures, 61 errors, 2 skipped | 2 collection errors, no tests run |
+| Windows, with this part | 552 run: 3 failures, 41 errors, 30 skipped | 2 collection errors, no tests run |
+
+- `unittest` counts a class whose `setUpClass` errors or skips once. Its tests then report one by one, so 556 becomes 600: 44 tests in three classes.
+- The 70 new skips: 43 for `models/cuad_clean_backbone/roberta-base/` and 27 for `data/external/cuad_baseline/`. pytest's other 19, and `unittest`'s other 2, are the two classes that skipped before.
+- With the folders present, the same 29 tests error as on HEAD, because the folders are empty. So where the assets exist, every skipped test runs. The one pytest test fewer in each failing column is the backend pin line. The 2 errors fewer are `test_bundle`.
+- Windows: 33 of the 41 errors are the scripts' own `scipy==1.17.0` pin check, and 8 are the missing `transformers`. The 3 failures are tests that expect another message and get the scipy one. The scipy check fires before scikit-learn loads, so the Application Control block never came up. The 20 HEAD errors in tests that need the two folders became skips. pytest stops at collection on the two modules that import `transformers`. A Windows run that passes needs the pinned venv and a machine whose Application Control allows scikit-learn.
+- After the review's one-line change, the fixed copy ran again on Linux with the same counts.
+- Backend on Windows, after the docs changes: `ruff format --check` and `ruff check` clean, `pytest` 1793 passed and 27 skipped in 197.73 s, the same as before. Two backend tests read `Phases.md` and `API.md`, and both pass.
+- Not run: the gated tests with the real assets. The two prepare scripts download about 950 MB.
+
+### Reviews
+
+- Over-engineering review of the diff: one shrink, applied. A one-use alias `path = TOKENIZER_ASSETS` became a direct argument. Kept: the second copy of the path in `test_candidate_release.py`. A module-level import of `needs_tokenizer` would break every test in that file when `test_candidate_analyzer` fails to import, as it does on this Windows. Kept: the alias in `write_bundle`, used three times.
+- Copy passes over the new prose in both logs, `README_ML.md`, `Phases.md`, `Rules.md` and `Development.md`, in this order: copywriting, copy-editing, stop-slop. They named a folder that read "the first one", split six sentences over 25 words, replaced "gates" and "gated" with plain words, and swapped "mostly" for what the download holds. No number, path or quoted string changed.
+
+### Checks
+
+| Check | Result |
+|---|---|
+| Attribution scrub (Rules section 1, as written), plus the added lines in `ml/` and `docs/ml/` | no output |
+| Tool-name grep, both forms, with the changed `ml/tests/` and `docs/ml/` files added to the first | no output. A control string (`ponytail`) matched the pattern |
+| Dash scan, U+2010 to U+2015 and U+2212, with a control string | control found. 0 hits in the 12 changed files, this log included |
+
+Line ends: LF in the six `ml/tests/` files and `Development.md`, CRLF in `BuildLog.md`, `Phases.md`, `Rules.md`, `docs/ml/BuildLog.md` and `docs/ml/README_ML.md`. Each edit kept its file's ending.
+
+### Processes
+
+- Servers 0 and browsers 0. The WSL distro started three times and stopped three times through `wsl --terminate Ubuntu-24.04`, and `wsl --list --verbose` showed it `Stopped` each time. The first stop came early, for the shutdown.
+- In Linux: 8 ML runs (HEAD, fixed, empty folders, fixed again, each under both runners) and two venv installs, the first cancelled. On Windows: 4 ML runs and the backend suite. One heavy process at a time.
+- Git was read-only: `status`, `diff`, `log`, `ls-files`, `show`, `check-ignore` and `archive`.
+
+### Seen and left alone
+
+- `BACKEND_PIN` still names `49c2c17`, so `smoke_candidate_api.py` refuses a real smoke run against today's backend. A new pin needs a smoke run with the real checkpoint first. That is ML work for a later phase, not this part.
+- `docs/ml/Phases.md` and several dated `docs/ml/` records still say "Owner: Tanishq Arya". Each is dated and was true when written, so they stay.
+- With the tokenizer folder in place, `ActualAppTests` starts the backend app, so the ML venv then needs the backend packages too. `docs/ml/README_ML.md` says so, and 5-A4's CI job must install them if it ever runs with assets.
+
+### Suggested commit
+
+`test(ml): skip tests whose gitignored assets are missing`, body `A fresh clone now ends with 0 failures and 0 errors; Aryan owns ml/.` Files: the six `ml/tests/` files above, `docs/ml/BuildLog.md`, `docs/ml/README_ML.md`, and in `docs/app/`: `BuildLog.md`, `Development.md`, `Phases.md` and `Rules.md`. `ml` is not in the scope list of `Rules.md` section 2, but earlier `ml/` commits use it.
+
+### Next action
+
+Aryan commits and pushes. Then 5-A4, the CI test job.

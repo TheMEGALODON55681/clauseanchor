@@ -146,7 +146,8 @@ class CuadFeatureCoverageTests(unittest.TestCase):
     def setUpClass(cls):
         model = Path(__file__).resolve().parents[2] / "models/cuad_clean_backbone/roberta-base"
         if not (model / "tokenizer.json").is_file() or importlib.util.find_spec("transformers") is None:
-            raise unittest.SkipTest("Prepare the pinned training tokenizer for feature-coverage integration tests.")
+            raise unittest.SkipTest("missing models/cuad_clean_backbone/roberta-base/tokenizer.json (gitignored) or "
+                                    "transformers: run ml/scripts/prepare_cuad_training_assets.py in the pinned environment")
         cls.engine = FeatureTokenizer(model)
 
     def fixture(self):

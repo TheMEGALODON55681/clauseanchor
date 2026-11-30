@@ -261,15 +261,18 @@ class BehaviorHarnessTests(unittest.TestCase):
 
 
 class IsolatedRuntimeTests(unittest.TestCase):
+    # A local check keeps the import of test_candidate_analyzer, and its torch import, inside the test.
+    @unittest.skipUnless((REPO/'models/cuad_clean_backbone/roberta-base').is_dir(),
+                         'missing models/cuad_clean_backbone/roberta-base/ (gitignored): run ml/scripts/prepare_cuad_training_assets.py')
     def test_extracted_tiny_random_model_in_fresh_isolated_process(self):
         # Existing adapter helper creates clearly labelled random test weights.
         # Production pins/files are NEVER edited; replacements live only in temp.
-        from test_candidate_analyzer import test_bundle
+        from test_candidate_analyzer import write_bundle
         from clauseanchor_core.artifacts import CODE_FILES
         with TemporaryDirectory() as t:
             root = Path(t); bundle = root/'bundle'; bundle.mkdir()
             artifact = bundle/package.ARTIFACT
-            artifact_manifest = test_bundle(artifact)
+            artifact_manifest = write_bundle(artifact)
             self.assertTrue(package.read_json(artifact/'provenance.json')['test_only_random_weights'])
             test_pin = package.canonical_sha256(artifact_manifest)
             core = bundle/'ml/clauseanchor_core'; core.mkdir(parents=True)

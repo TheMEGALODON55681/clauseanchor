@@ -135,7 +135,8 @@ class CuadFeatureTokenizerTests(unittest.TestCase):
         if (not (cls.model_dir / "tokenizer.json").is_file()
                 or importlib.util.find_spec("transformers") is None
                 or importlib.util.find_spec("numpy") is None):
-            raise unittest.SkipTest("Run prepare_cuad_training_assets.py in the pinned environment for tokenizer/shard integration tests.")
+            raise unittest.SkipTest("missing models/cuad_clean_backbone/roberta-base/tokenizer.json (gitignored), transformers "
+                                    "or numpy: run ml/scripts/prepare_cuad_training_assets.py in the pinned environment")
         cls.engine = FeatureTokenizer(cls.model_dir)
 
     def test_short_question_windows_match_native_fast_tokenizer(self):

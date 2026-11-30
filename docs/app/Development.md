@@ -150,6 +150,8 @@ cd ~/ca/repo/backend
 ~/ca/venv/bin/python -m pytest
 ```
 
+The ML suite runs the same way in its own venv. The commands are in `docs/ml/README_ML.md`.
+
 When you finish, run `wsl --terminate Ubuntu-24.04` from Windows to give back the memory.
 
 ## Frontend

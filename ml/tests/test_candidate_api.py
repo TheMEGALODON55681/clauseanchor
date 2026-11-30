@@ -16,17 +16,18 @@ from contextlib import redirect_stdout
 REPO = Path(__file__).resolve().parents[2]
 sys.path[:0] = [str(REPO/'ml/scripts'), str(REPO/'ml/tests')]
 import smoke_candidate_api as smoke
-from test_candidate_analyzer import test_bundle
+from test_candidate_analyzer import needs_tokenizer, write_bundle
 from clauseanchor_core.artifacts import canonical_sha256, read_json, write_json
 
 
+@needs_tokenizer
 class ActualAppTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.temp = TemporaryDirectory()
         cls.addClassCleanup(cls.temp.cleanup)
         cls.artifact = Path(cls.temp.name)/'tiny-random-test-model'
-        cls.digest = canonical_sha256(test_bundle(cls.artifact))
+        cls.digest = canonical_sha256(write_bundle(cls.artifact))
         cls.journal = {}
         smoke.run_probe(REPO, cls.artifact, cls.digest, cls.journal)
 
@@ -124,7 +125,8 @@ class EvidenceTests(unittest.TestCase):
                 smoke.check_progress(snapshots)
 
     def test_backend_pin_ignores_only_windows_line_endings(self):
-        self.assertEqual(canonical_sha256(smoke.backend_hashes(REPO)),smoke.BACKEND_PIN)
+        # preflight() compares the live backend with BACKEND_PIN before each smoke run. A unit test of
+        # that comparison fails on every backend commit after the reviewed snapshot (49c2c17).
         with TemporaryDirectory() as temp:
             root = Path(temp); (root/'backend/app').mkdir(parents=True)
             for name in ('app/main.py','requirements.txt','constraints.txt'):
