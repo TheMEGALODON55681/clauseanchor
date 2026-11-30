@@ -21,13 +21,14 @@
 
 <p align="center">
   <a href="https://clauseanchor.icystone-c7631062.centralindia.azurecontainerapps.io/"><img src="https://img.shields.io/badge/live_demo-Azure_Container_Apps-0F4C5C?logo=microsoftazure&logoColor=white" alt="Live demo on Azure Container Apps"></a>
+  <a href="https://github.com/TheMEGALODON55681/clauseanchor/actions/workflows/test.yml"><img src="https://github.com/TheMEGALODON55681/clauseanchor/actions/workflows/test.yml/badge.svg?branch=main" alt="test workflow"></a>
   <a href="https://github.com/TheMEGALODON55681/clauseanchor/actions/workflows/image.yml"><img src="https://github.com/TheMEGALODON55681/clauseanchor/actions/workflows/image.yml/badge.svg?branch=main" alt="image workflow"></a>
   <img src="https://img.shields.io/badge/Python-3.12-3776AB?logo=python&logoColor=white" alt="Python 3.12">
   <img src="https://img.shields.io/badge/FastAPI-0.143.3-009688?logo=fastapi&logoColor=white" alt="FastAPI 0.143.3">
   <img src="https://img.shields.io/badge/React-19.2.4-149ECA?logo=react&logoColor=white" alt="React 19.2.4">
   <img src="https://img.shields.io/badge/TypeScript-5.9.3-3178C6?logo=typescript&logoColor=white" alt="TypeScript 5.9.3">
   <img src="https://img.shields.io/badge/model-RoBERTa--base-FFD21E?logo=huggingface&logoColor=black" alt="Model: RoBERTa-base">
-  <img src="https://img.shields.io/badge/backend_tests-1788_passed-2E7D32" alt="Backend tests: 1788 passed">
+  <img src="https://img.shields.io/badge/backend_tests-1828_passed-2E7D32" alt="Backend tests: 1828 passed">
   <img src="https://img.shields.io/badge/frontend_tests-179_passed-2E7D32" alt="Frontend tests: 179 passed">
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-lightgrey" alt="MIT license"></a>
 </p>
@@ -50,9 +51,9 @@
 | **Input** | PDF or DOCX with selectable text, up to 10 MiB, 100 PDF pages and 500,000 characters |
 | **Your file** | Held in memory and deleted within 60 minutes, or at once with Delete document. The API writes no part of it to disk |
 | **Hosting** | One Docker image on Azure Container Apps, Central India, 2 vCPU and 4 GiB, scaled from 0 to 1 replica |
-| **Code** | Python: 17,298 lines in 84 source files and 19,356 in 66 test files. TypeScript: 9,668 lines in 88 source files and 1,810 in 17 test files. Physical lines in git-tracked files, counted by script |
-| **Tests** | 1788 backend (27 skipped) and 179 frontend, run on the author's machine |
-| **CI** | One workflow, `image`, started by hand or by a `v*` tag. It checks the model's SHA-256, builds the image, runs one real analysis in a 4 GiB, 2 CPU container and only then publishes to GHCR. It does not run the test suites |
+| **Code** | Python: 17,327 lines in 84 source files and 19,765 in 66 test files. TypeScript: 9,668 lines in 88 source files and 1,810 in 17 test files. Physical lines in git-tracked files, counted by script |
+| **Tests** | Backend 1828 passed on Windows (27 skipped) and 1803 on Linux (34 skipped). Frontend 179 passed. ML 600 run, 72 of them skipped on a fresh clone |
+| **CI** | Two workflows. `test` runs the backend, frontend and ML suites on Ubuntu 24.04 for every push and pull request. Its first run took 71 s. `image` starts by hand or on a `v*` tag and waits for those suites. Then it checks the model's SHA-256, builds the image, runs one real analysis in a 4 GiB, 2 CPU container and only then publishes to GHCR |
 
 **Live demo:** https://clauseanchor.icystone-c7631062.centralindia.azurecontainerapps.io/
 
@@ -192,7 +193,7 @@ The clean checkpoint's AUPR is 1.049 percentage points higher, which does not sh
   </picture>
 </p>
 
-The test counts come from the part entries in [`docs/app/BuildLog.md`](docs/app/BuildLog.md) and [`docs/app/Phases.md`](docs/app/Phases.md), and a frontend count appears only where a part recorded one. The cold start is the figure in [`docs/app/Deploy.md`](docs/app/Deploy.md), reported and not measured. [`docs/app/ReadmeClaims.md`](docs/app/ReadmeClaims.md) traces every number in this README to its source.
+The test counts come from the part entries in [`docs/app/BuildLog.md`](docs/app/BuildLog.md) and [`docs/app/Phases.md`](docs/app/Phases.md), and a frontend count appears only where a part recorded one. The figure dates from 4-B.5 on 25 November 2026, so its test counts stop at 4-B.4 and its line counts are that day's. The At a glance table has the current ones. The cold start is the figure in [`docs/app/Deploy.md`](docs/app/Deploy.md), reported and not measured. [`docs/app/ReadmeClaims.md`](docs/app/ReadmeClaims.md) traces every number in this README to its source.
 
 ## Design
 
@@ -243,11 +244,11 @@ The direction is called Marginalia: a finding looks like a careful reader's mark
 - **Reader navigation.** Keyboard stepping between passages, a clickable margin ruler, a passage counter and a category filter.
 - **Accessible.** Contrast pairs tested, 44 px targets, a forced-colours fallback for the marks, reduced motion, and no axe violation in 154 captures during the frontend review or in 110 runs after the UI pass. In those 110 runs axe left some results for review, and `docs/app/FrontendDesign.md` section 17.9 records each with its cause.
 - **Light and dark themes**, following the system setting with a toggle.
-- **One image, tested before it ships.** The `image` workflow runs a real analysis inside the container before it publishes.
+- **One image, tested before it ships.** The `image` workflow runs every test suite, then a real analysis inside the container, and only then publishes.
 
 ## Architecture
 
-One origin: the React app and `/api/v1` come from one FastAPI server in one image. GitHub Actions builds the image, runs one real analysis in it and publishes it to GHCR, and Azure Container Apps runs it scaled from 0 to 1.
+One origin: the React app and `/api/v1` come from one FastAPI server in one image. GitHub Actions runs every test suite on each push. For a release it runs them again, builds the image, runs one real analysis in it and publishes it to GHCR. Azure Container Apps runs the image scaled from 0 to 1.
 
 <p align="center">
   <picture>
@@ -265,7 +266,7 @@ flowchart TB
     U["Browser: React app, hash router"] -->|"/api/v1, bearer token"| A
     subgraph CI["GitHub Actions"]
         M["Release model-v0: weights, SHA-256 checked"] --> B["Build the image"]
-        S["Repository: frontend, backend, ml"] --> B
+        S["Repository: frontend, backend, ml"] --> X["Test jobs: backend, frontend, ML"] --> B
         B --> T["Smoke test: 4 GiB, one real analysis"]
     end
     T --> G["GHCR image, by commit SHA"]
@@ -287,7 +288,7 @@ flowchart TB
     classDef ship fill:#8A5A0B,stroke:#E6C98A,color:#ffffff
     class C,K gate
     class R mem
-    class M,B,T,G ship
+    class M,X,B,T,G ship
 ```
 
 ### One review, start to finish
@@ -354,6 +355,7 @@ docs/
   assets/readme/             the images and GIFs in this file
 data/raw/cuad/               the CUAD source file's provenance and license notes
 deploy/azure-containerapp.yaml   the Azure app spec
+.github/workflows/test.yml   the backend, frontend and ML suites on every push
 .github/workflows/image.yml  check the model, build, smoke test and publish
 Dockerfile                   two stages: frontend build, then the Python runtime and model
 ```
@@ -445,7 +447,6 @@ The full setup, with real mode, the environment variables and the command-line p
 7. **The evaluation is CUAD only.** The five India categories are listed, unavailable and have no measured figures.
 8. **A public demo with small limits.** Cold starts take 1 to 3 minutes. One replica holds every session in memory, and a restart empties it. The API allows 25 live sessions with 5 documents each, and there is no per-client rate limit.
 9. **The landing hero is a prepared example.** It quotes a fictional contract and shows the status a live review returns: Needs a lawyer, with Confidence not validated.
-10. **The test suites do not run in CI.** The `image` workflow is the only workflow. It starts by hand or on a `v*` tag, builds the image and runs one real analysis. The backend and frontend suites run on the author's machine.
 
 ClauseAnchor is a research prototype. Do not rely on it for a decision about a real contract; ask a lawyer.
 
@@ -463,6 +464,7 @@ ClauseAnchor is a research prototype. Do not rely on it for a decision about a r
 - [x] A UI pass: page structure, truthful copy and state motion (4-B.3)
 - [x] A partial result that says what it left out (4-B.4)
 - [x] This README: a live session, a refusal run, the numbers, a code map and a claims table (4-B.5)
+- [x] Every test suite in CI on each push, a parser fix and a Linux memory-cap fix, and the 27 November probes kept as tests (5-A)
 
 **Near term**
 

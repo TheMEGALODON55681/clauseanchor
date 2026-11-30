@@ -172,7 +172,7 @@ class ParseQueue:
         except ValueError:
             result = None
         if peak is None and isinstance(result, dict):
-            peak = result.get("peak")  # POSIX: the child's own VmPeak, see parse_worker.peak_bytes
+            peak = result.get("peak")  # Linux: the child's own VmPeak, see parse_worker.peak_bytes
         # lxml turns a refused allocation into a read error and a library can swallow one, so
         # the child's own code is not trusted once it came near its cap.
         if isinstance(peak, int) and peak >= CAP_HIT_SHARE * self._memory_bytes:

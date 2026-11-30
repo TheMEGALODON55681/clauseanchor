@@ -353,6 +353,14 @@ def test_text_inside_a_wrapper_is_read_once_with_no_warning(
     assert doc.coverage.partial is False
 
 
+def test_a_block_control_with_no_content_holds_no_text_and_breaks_nothing() -> None:
+    doc = parse_docx(
+        build_docx(paragraph("Before.") + "<w:sdt><w:sdtPr/></w:sdt>" + paragraph("After."))
+    )
+    assert texts(doc) == ["Before.", "After."]
+    assert doc.warnings == ()
+
+
 @pytest.mark.parametrize(
     ("name", "detail"), [("alt_chunk.docx", "altChunk"), ("unknown_block.docx", "unknown_block")]
 )
@@ -754,15 +762,23 @@ def test_bullets_have_no_number_to_render_so_no_label_and_no_warning() -> None:
 
 
 def unresolved(case: str) -> ParsedDocument:
-    item = listed("A.", num_id=9 if case == "unknown_num" else 1, level=5 if case == "level" else 0)
+    level = {"level": 5, "level_past_nine": 9, "override_past_nine": 9}.get(case, 0)
+    item = listed("A.", num_id=9 if case == "unknown_num" else 1, level=level)
     garbage_id = DECIMAL.replace('abstractNumId="0"', 'abstractNumId="x"')
     garbage_start = abstract_num(0, level_xml(0, "decimal", "%1.", start=1)).replace(
         'w:start w:val="1"', 'w:start w:val="-3"'
     )
+    # Word has levels 0 to 8, so a reader that stored level 9 would count past its counters
+    ninth = level_xml(9, "decimal", "%1.")
     definitions = {
         "missing_abstract": num_xml(1, 7),
         "garbage_id": garbage_id + num_xml(1, 0),
         "garbage_value": garbage_start + num_xml(1, 0),
+        # with no id on either side, a reader that keyed on None would join the two
+        "no_abstract_id": DECIMAL.replace(' w:abstractNumId="0"', "") + '<w:num w:numId="1"/>',
+        "level_past_nine": abstract_num(0, ninth) + num_xml(1, 0),
+        "override_past_nine": DECIMAL + num_xml(1, 0, override_xml(9, level=ninth)),
+        "placeholder_of_no_level": abstract_num(0, level_xml(0, "decimal", "%3.")) + num_xml(1, 0),
     }.get(case, DECIMAL + num_xml(1, 0))
     if case == "no_part":
         return parse_docx(build_docx(item))
@@ -771,7 +787,18 @@ def unresolved(case: str) -> ParsedDocument:
 
 @pytest.mark.parametrize(
     "case",
-    ["no_part", "unknown_num", "level", "missing_abstract", "garbage_id", "garbage_value"],
+    [
+        "no_part",
+        "unknown_num",
+        "level",
+        "missing_abstract",
+        "garbage_id",
+        "garbage_value",
+        "no_abstract_id",
+        "level_past_nine",
+        "override_past_nine",
+        "placeholder_of_no_level",
+    ],
 )
 def test_a_numbered_paragraph_that_cannot_be_resolved_keeps_its_text_and_warns(case: str) -> None:
     doc = unresolved(case)

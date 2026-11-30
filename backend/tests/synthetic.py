@@ -52,6 +52,20 @@ def process_alive(pid: int) -> bool:
     return code.value == 259  # STILL_ACTIVE
 
 
+def open_handles() -> int:
+    """This process's open file descriptors, or its handles on Windows, so a loop can show one
+    left open a round. A child's pipes and its job object are each one. /dev/fd lists them on
+    Linux and macOS alike."""
+    if sys.platform != "win32":
+        return len(os.listdir("/dev/fd"))
+    kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+    kernel32.GetCurrentProcess.restype = ctypes.c_void_p
+    kernel32.GetProcessHandleCount.argtypes = (ctypes.c_void_p, ctypes.POINTER(ctypes.c_uint32))
+    count = ctypes.c_uint32()
+    kernel32.GetProcessHandleCount(kernel32.GetCurrentProcess(), ctypes.byref(count))
+    return count.value
+
+
 def snapshot(root: Path) -> set[tuple[str, int, int]]:
     """Path, size and modification time of every file under root, tool folders left out."""
     skip = {".venv", ".git", "node_modules", "__pycache__", ".pytest_cache", ".ruff_cache", "dist"}

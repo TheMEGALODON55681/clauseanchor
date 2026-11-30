@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import logging
 import subprocess
 import sys
@@ -198,6 +199,28 @@ def test_a_child_that_reports_a_refused_allocation_as_a_read_error_gets_the_memo
     assert spawned[0].poll() is not None
 
 
+MIB = 1024 * 1024
+
+
+@pytest.mark.parametrize(
+    ("answer", "job_peak", "code"),
+    [
+        ({"error": "MALFORMED_FILE", "peak": 96 * MIB}, None, "PARSE_MEMORY_LIMIT"),
+        ({"error": "MALFORMED_FILE", "peak": 50 * MIB}, None, "MALFORMED_FILE"),
+        ({"error": "MALFORMED_FILE", "peak": str(96 * MIB)}, None, "MALFORMED_FILE"),
+        ({"error": "MALFORMED_FILE", "peak": 96 * MIB}, 50 * MIB, "MALFORMED_FILE"),
+        ([96 * MIB], None, "PARSE_FAILED"),
+    ],
+    ids=["near the cap", "far below", "not a number", "the job's peak first", "not an object"],
+)
+def test_a_childs_own_peak_counts_only_as_a_number_and_only_without_a_job_peak(
+    rig: Rig, answer: object, job_peak: int | None, code: str
+) -> None:
+    """The Linux path of the memory rule, which Windows never takes: its job always has a peak."""
+    _, queue = rig(parse_memory_mib=100)
+    assert queue._read(json.dumps(answer).encode(), 0, job_peak) == (None, code)
+
+
 def test_each_child_starts_under_the_configured_cap(
     rig: Rig, monkeypatch: pytest.MonkeyPatch, fixture_bytes: dict[str, bytes]
 ) -> None:
@@ -277,6 +300,24 @@ def test_a_failure_in_the_worker_fails_that_job_and_the_next_one_runs(
     assert finished(store, second[0], second[2]).status == "succeeded"
     assert "secret-library-text" not in caplog.text
     assert "OSError" in caplog.text
+
+
+def test_a_failure_the_store_cannot_record_is_logged_and_the_worker_goes_on(
+    rig: Rig, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    def no_child(args: object, memory_bytes: int) -> object:
+        raise OSError("secret-library-text")
+
+    def no_store(job_id: str, **_: object) -> None:
+        raise RuntimeError("secret-store-text")
+
+    monkeypatch.setattr(parse_jobs, "CappedProcess", no_child)
+    store, queue = rig()
+    monkeypatch.setattr(store, "finish_job", no_store)
+    for _ in range(2):
+        upload(store, queue, b"%PDF-1.4 x")
+    wait_until(lambda: caplog.text.count("parse job could not be recorded: RuntimeError") == 2)
+    assert "secret" not in caplog.text
 
 
 def test_a_full_queue_refuses_the_next_job(

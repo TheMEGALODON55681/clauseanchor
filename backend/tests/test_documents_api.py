@@ -10,9 +10,12 @@ import struct
 import subprocess
 import sys
 import tempfile
+import threading
 import uuid
 import zipfile
+from collections import Counter
 from collections.abc import Callable, Iterator
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import replace
 from datetime import UTC, datetime
 from pathlib import Path
@@ -28,13 +31,23 @@ from app.parsing import parse_document
 from app.parsing.schema import to_json
 from app.services import parse_jobs
 from tests.fixtures.build import build_docx
-from tests.synthetic import Body, FakeClock, asgi_post, process_alive, snapshot, wait_until
+from tests.synthetic import (
+    Body,
+    FakeClock,
+    asgi_post,
+    open_handles,
+    process_alive,
+    snapshot,
+    wait_until,
+)
 
 DOCS = "/api/v1/documents"
 JOBS = "/api/v1/jobs"
 SESSIONS = "/api/v1/sessions"
 CURRENT = "/api/v1/sessions/current"
 LIMIT = 10 * 1024 * 1024
+LOOP_ROUNDS = 15
+TABLES = ("sessions", "documents", "jobs")
 MakeClient = Callable[..., TestClient]
 
 
@@ -765,6 +778,57 @@ def test_a_10_mib_upload_parses_end_to_end_and_writes_nothing(
 def test_one_more_byte_than_the_limit_is_refused(client: TestClient) -> None:
     token = open_session(client)
     assert_error(post(client, token, b"\0" * (LIMIT + 1)), 413, "FILE_TOO_LARGE")
+
+
+# Load: the loop and the upload burst of the 27 November probe
+
+
+@pytest.mark.slow
+def test_rounds_of_session_upload_parse_and_end_leave_nothing_behind(
+    catalogue_file: Path, clock: FakeClock, fixture_bytes: dict[str, bytes]
+) -> None:
+    """A leak of one thread or handle a round grows its count by LOOP_ROUNDS - 1 after the
+    first round, which warms the pools. Without `spawned`, whose list keeps every child's
+    process handle open, and every round waits for its child."""
+    held = []  # threads and handles after each round
+    with TestClient(create_app(Settings(catalogue_path=catalogue_file), clock=clock)) as client:
+        for _ in range(LOOP_ROUNDS):
+            token = open_session(client)
+            _, job_id = upload(client, token, fixture_bytes["simple.pdf"])
+            assert settled(client, token, job_id)["status"] == "succeeded"
+            assert client.delete(CURRENT, headers=bearer(token)).status_code == 204
+            held.append((threading.active_count(), open_handles()))
+        store = client.app.state.store
+        with store._lock:
+            rows = [store._db.execute(f"SELECT count(*) FROM {t}").fetchone()[0] for t in TABLES]
+        assert rows == [0, 0, 0]
+        assert store._documents == {}
+        assert client.app.state.parse_queue._items == {}
+    (threads, handles), (threads_after, handles_after) = held[0], held[-1]
+    assert threads_after - threads < LOOP_ROUNDS // 2, held
+    assert handles_after - handles < LOOP_ROUNDS // 2, held
+
+
+def test_uploads_at_once_get_202_or_queue_full_and_nothing_else(
+    make_client: MakeClient, hanging: Callable[[], int], fixture_bytes: dict[str, bytes]
+) -> None:
+    """The children never finish, so at most three uploads fit (one parsing, two waiting) and
+    the rest must be refused, whatever order the twelve arrive in."""
+    client = make_client()
+    tokens = [open_session(client) for _ in range(12)]
+    start = threading.Barrier(len(tokens), timeout=30)  # fails the test, never hangs it
+
+    def send(token: str) -> tuple[int, str | None]:
+        start.wait()
+        reply = post(client, token, fixture_bytes["simple.pdf"])
+        return reply.status_code, reply.json().get("error", {}).get("code")
+
+    with ThreadPoolExecutor(len(tokens)) as pool:
+        outcomes = Counter(pool.map(send, tokens))
+    accepted = outcomes.pop((202, None), 0)
+    assert 1 <= accepted <= 3
+    assert outcomes == {(429, "QUEUE_FULL"): len(tokens) - accepted}
+    assert store_counts(client) == (accepted, accepted)  # a refusal leaves no row
 
 
 # The OpenAPI document

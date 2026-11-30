@@ -128,6 +128,8 @@ ruff check .
 pytest
 ```
 
+`pytest` runs every test, and so does CI. A test marked `slow` can take over 20 s on Windows. Today that is one loop of sessions, uploads and parses, where each parse starts a child that can spend 2.5 s importing the parser. For a quick run, `pytest -m "not slow"` leaves it out.
+
 ### Test on Linux
 
 Production runs on Linux, where the memory cap is `RLIMIT_AS` and the parse child reports its own peak. After any change to parsing or to the parse child, run the backend suite there too. On Windows, use WSL2 with Ubuntu 24.04, which has Python 3.12.3. Work in a copy inside Linux, so the Windows checkout and its `.venv` stay untouched.

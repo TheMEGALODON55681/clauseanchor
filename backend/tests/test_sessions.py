@@ -1,8 +1,11 @@
 from __future__ import annotations
 
 import tempfile
+import threading
 import time
+from collections import Counter
 from collections.abc import Callable
+from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Annotated
@@ -200,6 +203,22 @@ def test_the_session_limit_is_a_429_until_a_session_expires(
     assert error["message"] == ERRORS["SESSION_LIMIT"][1]
     clock.advance(TTL)
     assert client.post(SESSIONS).status_code == 201
+
+
+def test_40_sessions_at_once_get_exactly_the_cap_and_session_limit_for_the_rest(
+    client: TestClient,
+) -> None:
+    start = threading.Barrier(40, timeout=30)  # a broken start fails the test, never hangs it
+
+    def create(_: int) -> tuple[int, str | None]:
+        start.wait()
+        reply = client.post(SESSIONS)
+        return reply.status_code, reply.json().get("error", {}).get("code")
+
+    with ThreadPoolExecutor(40) as pool:
+        outcomes = Counter(pool.map(create, range(40)))
+    assert outcomes == {(201, None): MAX_SESSIONS, (429, "SESSION_LIMIT"): 40 - MAX_SESSIONS}
+    assert session_rows(client) == MAX_SESSIONS
 
 
 @pytest.mark.parametrize(

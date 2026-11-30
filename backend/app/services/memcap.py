@@ -154,8 +154,8 @@ class CappedProcess:
         return job
 
     def peak_bytes(self) -> int | None:
-        """The most memory the child committed, or None on POSIX, where the child reports its own
-        peak (`parse_worker.peak_bytes`)."""
+        """The most memory the child committed, or None on POSIX. On Linux the child reports its
+        own peak (`parse_worker.peak_bytes`)."""
         if self._job is None:
             return None
         limits = _ExtendedLimits()

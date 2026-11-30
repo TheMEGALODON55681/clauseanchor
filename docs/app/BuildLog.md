@@ -5223,3 +5223,275 @@ Line ends: LF in `test.yml`, `image.yml`, `Deploy.md` and `Development.md`, CRLF
 ### Next action
 
 Aryan commits and pushes. The push starts the first run of `test.yml`, and its run time goes into this log. Then 5-A5, the probes as tests.
+
+## 2026-11-30: Part 5-A5, keep the probes as tests
+
+Brief: `.handoff/5-A_test_hardening_prompt.md`, part 5-A5, with Aryan's plan-review notes 9 and 10. 5-A5 is the last part of 5-A. So this part brings the README's test counts and CI lines up to date, which 5-A1 to 5-A4 left for it. Only `backend/`, `docs/app/` and `README.md` changed. No server and no browser ran, and nothing was installed on Windows. coverage.py went into a scratch venv inside WSL2 and nowhere else.
+
+### Start
+
+- Aryan committed and pushed 5-A4 as `ed82ee8`, which is HEAD. `git status` showed a clean tree before this part.
+- Before: 1793 passed and 27 skipped on Windows, 1768 passed and 34 skipped on Linux (5-A4).
+
+### The first run of test.yml
+
+The push of `ed82ee8` started run 46416613332 on 30 November 2026. It passed. It took 71 s, from 12:13:55 to 12:15:06 UTC, with the three jobs side by side.
+
+| Job | Time | Steps | Result |
+|---|---|---|---|
+| `backend` | 67 s | install 11 s, `pytest` 50 s | `ruff` clean, 1768 passed and 34 skipped in 48.24 s |
+| `frontend` | 23 s | install 5 s, typecheck 3 s, tests 2 s, build and dist check 1 s | 179 passed, dist check passed |
+| `ml` | 61 s | install 41 s, `unittest` 9 s | 600 run, OK, 72 skipped |
+
+Each job finished far inside its limit of 15, 10 and 20 minutes. The runner downloaded torch and installed the ML job in 41 s. The 5-A4 proof run took 67 s for the same installs, from the pip cache in WSL2.
+
+### Two review notes
+
+- Note 9: coverage.py measures branch coverage once, from a scratch venv. The repository gains no dependency, so the dependency step of `Rules.md` section 4 does not apply. `python -m trace` counts lines only, as the phase-start review found.
+- Note 10: the default `pytest` run keeps every test, the slow ones included, and so does CI. The `slow` marker only lets a developer leave them out with `-m "not slow"`.
+
+### What changed
+
+- `tests/test_parse.py`: `test_a_damaged_file_parses_or_raises_a_parse_error`, for `simple.pdf` and `simple.docx`. Each gets 500 copies from seed 20261127, damaged in turn the three ways of the probe: 1 to 40 bytes overwritten, the end cut off, or 1 to 2,000 random bytes inserted. Each copy goes through `parse_document` and must parse or raise `ParseError`. The sweeps in `test_pdf.py` and `test_docx.py` call the readers and only flip bytes, so they never reached `detect_type`, where 5-A1's escapes were.
+- `tests/test_api.py`: `test_a_malformed_request_never_gets_a_500_or_its_own_input_back`, over the 15 requests of `api_probe.py` section 1, each in a new session. A seeded generator replaces `os.urandom` for the noise upload. The status must be under 500, and no reply may hold a piece of any of the 15 requests or the session's token.
+- `tests/test_frontend.py`: `test_a_path_out_of_the_dist_is_the_404_envelope_and_never_the_file`, the three static paths of the same section. Each aims at a file beside the dist in place of `/etc/passwd`, which Windows lacks. A scratch control showed that the same encoded forms serve a file that stays inside the dist (200 for `/assets/..%2finside.txt` and `/%2e%2e/dist/inside.txt`). So the 404 comes from the check that keeps a path inside the dist, and not from the encoding.
+- `tests/test_sessions.py`: `test_40_sessions_at_once_get_exactly_the_cap_and_session_limit_for_the_rest`. Forty threads wait at a barrier and then open sessions together.
+- `tests/test_documents_api.py`: `test_uploads_at_once_get_202_or_queue_full_and_nothing_else`. Twelve sessions upload together behind a barrier. The children never finish (`hanging`), so 1 to 3 uploads fit (one parsing, two waiting) and the rest must get 429 `QUEUE_FULL`. The store must hold exactly the accepted documents and jobs. In the probe the real children could finish mid-burst, which made the split depend on timing.
+- `tests/test_documents_api.py`: `test_rounds_of_session_upload_parse_and_end_leave_nothing_behind`, 15 rounds of session, upload, parse and end, marked `slow`. Every parse must succeed. Afterwards the `sessions`, `documents` and `jobs` tables, the store's documents in RAM and the parse queue's items must be empty. Threads and open handles must hold level: from the first round to the last, each may grow by fewer than 7.
+- `tests/synthetic.py`: `open_handles()`, the count of `/proc/self/fd` on Linux and `GetProcessHandleCount` on Windows.
+- `tests/test_docx.py`, `tests/test_parse_jobs.py`, `tests/test_analysis_jobs.py`: tests for the branches the coverage run found untested (below).
+- `pyproject.toml`: the `slow` marker.
+- Docs: `Development.md` (the marker), `Phases.md` (the 5-A5 tick), `README.md` and `ReadmeClaims.md` (below).
+
+### Sizing the loop
+
+The brief asked for 200 rounds. On Windows a round cost 0.5 to 3 s in this part's runs, and a fresh parse child pays most of it. The child's imports alone, in one scratch run:
+
+| Measured on Windows, 3 runs each | Seconds |
+|---|---|
+| A bare `python -c pass` | 0.53 to 0.55 |
+| `python -c "import app.parsing"` | 2.63 to 2.71 |
+| `python -m app.parse_worker` on `simple.pdf` | 2.41 to 2.57 |
+| The same inside `CappedProcess` | 2.73 to 3.00 |
+
+So 200 rounds would add 2 to 10 minutes to the Windows suite, over the 60 s budget. A Linux round costs 0.17 to 0.42 s. The loop runs 15 rounds. Its level check carries the weight that the count carried in the probe. A leak of one thread or descriptor per round grows the count by 14. Two hundred rounds alone would not reach Linux's default limit of 1,024 descriptors.
+
+The first version used the `client` fixture, and handles grew by 5 a round on Windows (261 to 334 over 15 rounds). The same rounds in a scratch script, without the fixture, held at 248 from the second round on. The `spawned` fixture keeps every child's Popen in a list, and each Popen keeps its process handle open. The app leaks nothing. So the loop builds its own app, as the 10 MiB test does. Every round waits for its parse, so no child outlives its round.
+
+Red: a scratch pytest plugin made every parse child leak one descriptor, or one thread, and the loop ran with it:
+
+| Leak per child | Windows | Linux |
+|---|---|---|
+| One descriptor (`os.dup`) | failed, handles 264 to 280 | failed, descriptors 16 to 30 |
+| One thread | failed, threads 7 to 21 | failed, threads 7 to 21 |
+
+### The fuzz
+
+| Seed file | Bytes | Parsed | `MALFORMED_FILE` | `UNSUPPORTED_TYPE` | Other |
+|---|---|---|---|---|---|
+| `simple.pdf` | 2,386 | 144 | 343 | 5 | 8 `NO_TEXT_FOUND` |
+| `simple.docx` | 1,211 | 0 | 459 | 37 | 4 `ARCHIVE_UNSAFE` |
+
+No DOCX copy parses, because each zip member's CRC-32 refuses any change inside it. So this fuzz tests the archive layer and the type check, which is where 5-A1's escapes were. `test_docx.py`'s sweep repacks damaged XML to reach the XML reader. The fuzz took 0.9 to 4.3 s on Windows and 0.9 to 2.4 s on Linux, under the 20 s line, so it carries no mark.
+
+### Black box and stress
+
+| Requests | Reply |
+|---|---|
+| dot segments in a job id, an SQL-looking id, a 5,000 character id | 404 `NOT_FOUND` |
+| an empty upload | 400 `EMPTY_FILE` |
+| a text upload, a noise upload | 415 `UNSUPPORTED_TYPE` |
+| broken JSON, 200 ids, a 120 KB body of 20,000 keys | 422 `VALIDATION_ERROR`. A body over 64 KiB is a 422 in `API.md` section 9 |
+| a 10,000 character token on `/capabilities` | 200, since the route reads no token |
+| Basic auth, no auth, a bad token | 401 `SESSION_INVALID` |
+| `PUT /sessions`, `PATCH /documents/1` | 405 `METHOD_NOT_ALLOWED` |
+
+These are the codes of 27 November. The three static paths gave 404 `NOT_FOUND`. Forty sessions at once gave 25 x 201 and 15 x 429 `SESSION_LIMIT`, with 25 rows in the table.
+
+### Branch coverage
+
+- Where: WSL2, Ubuntu 24.04, as root, in a copy of the working tree under `/root/ca/repo`. A scratch venv, `/root/ca/covvenv`, got `requirements-dev.txt -c constraints.txt` and then coverage.py 7.18.0, which has its C extension. Its config file lived in `/root/ca/cov`, outside the copy, with `branch = true`, `source = app`, `patch = subprocess` and `parallel = true`. With `patch = subprocess`, coverage measures every parse child.
+- The run: `coverage run -m pytest` passed 1788 and skipped 34 in 263 s, against 90 s without coverage. Then `coverage combine` and `coverage report -m`. The tree held the 20 probe cases then, and none of the tests below.
+- The whole of `backend/app/`: 2,843 statements, 130 missed, 832 branches, 45 partial, 95 percent.
+
+| File | Cover | Missed lines and branches |
+|---|---|---|
+| `parsing/__init__.py`, `assemble.py`, `detect.py`, `errors.py`, `model.py`, `pdf.py` | 100% | |
+| `parsing/docx.py` | 99% | 292, 353, and 231, 276, 291, 316, 352, 409 partial |
+| `parsing/structure.py` | 99% | 114 |
+| `parsing/schema.py` | 96% | 184 |
+| `parsing/parties.py` | 94% | 88, 151, 155, 159, and 135, 176, 182, 223 partial |
+| `services/analysis.py`, `scope.py` | 100% | |
+| `services/store.py` | 99% | 412, 425 partial |
+| `services/parse_jobs.py` | 97% | 130 to 131, 140, and 111 partial |
+| `services/analysis_jobs.py` | 95% | 163 to 166, 181 to 182, 191, and 133 partial |
+| `services/memcap.py` | 31% | the Windows job object code, and 127 |
+
+The gaps, with what each handles and what this part did:
+
+| Where | What it handles | Done |
+|---|---|---|
+| `docx.py` 231 | a numbering level with `ilvl` 9 or more, or none | case `level_past_nine` |
+| `docx.py` 276 | an `abstractNum` with no id | case `no_abstract_id` |
+| `docx.py` 291 to 292 | an `lvlOverride` with `ilvl` 9 or more, or none | case `override_past_nine` |
+| `docx.py` 352 to 353 | a level text whose placeholder names a level that does not exist | case `placeholder_of_no_level` |
+| `docx.py` 409 | a block content control with no `sdtContent` | `test_a_block_control_with_no_content_holds_no_text_and_breaks_nothing` |
+| `parse_jobs.py` 130 to 131 | the store fails to record a failed parse | `test_a_failure_the_store_cannot_record_is_logged_and_the_worker_goes_on` |
+| `analysis_jobs.py` 163 to 166, 181 to 182 | an error escapes the run, and the store fails to record it | `test_an_error_that_escapes_the_run_and_its_record_is_logged_and_the_worker_goes_on` |
+| `docx.py` 316 | a `basedOn` chain of exactly 32 styles that ends: the allowed side of the cycle limit | left, no hostile input |
+| `parse_jobs.py` 111, 139 to 140, `analysis_jobs.py` 133, 190 to 191, `store.py` 412, 425 | a delete or a timer that races a job | left, races and not errors |
+| `parties.py`, `structure.py` 114 | the party and heading readings of ordinary text | left |
+| `schema.py` 184 | its `__main__` block | left |
+| `memcap.py` | the Windows job object, which a Linux run never reaches and `test_memcap.py` runs on Windows. Line 127 runs between fork and exec, where coverage keeps no data | left |
+
+The four DOCX cases join `test_a_numbered_paragraph_that_cannot_be_resolved_keeps_its_text_and_warns`. In each, the guard alone decides the outcome. In a scratch copy, a script removed each guard in turn and ran its test. All 8 failed. Without its guard, each DOCX case crashed or rendered a label, and each queue lost its worker thread, so the test's wait timed out.
+
+### Tests
+
+| Run | Result |
+|---|---|
+| Windows, final | 1823 passed and 27 skipped in 126.10 s |
+| Linux, final | 1798 passed and 34 skipped in 44.62 s |
+| `pytest -m "not slow" --collect-only`, Linux | 1 deselected |
+| `ruff format --check`, `ruff check` | clean |
+
+The 30 new cases account for both rises: 1793 to 1823 on Windows and 1768 to 1798 on Linux.
+
+The budget was 60 s on the Windows suite. The new cases took about 33 s in one full run and about 9 s in two others. Across five Windows runs of 15 rounds, the loop took 7.1 to 32.6 s. The PDF fuzz took 0.9 to 4.3 s, and the other cases took under 2.5 s together. The whole suite swings more than that: 126.10 s and 449.03 s for nearly the same tree in this part, 134.78 to 375.59 s in 5-A1 to 5-A4. In the 449 s run, `test_parties.py` and `test_pdf_markers.py` took about 90 s each, against 25 s in the 126 s run, and this part changed neither. So this part measured the budget on the new cases' own durations. A HEAD copy from `git archive` ran 1772 passed and 30 skipped in 184.53 s. It lacks gitignored inputs that some tests read, so it is no baseline for the total.
+
+### README
+
+- The badges: a `test` workflow badge beside the `image` one, and backend 1823.
+- At a glance: new Code, Tests and CI rows. The Python counts are now 17,327 lines in 84 source files and 19,741 in 66 test files. 4-B.5's counting method gives 4-B.5's own figures at `6ff0011`, so the method holds. The CI row names both workflows and the first run's 71 s.
+- The Features line on the image, the Architecture line and the Mermaid flowchart now show the test jobs before the build. The code map lists `test.yml`.
+- Limitation 10, "The test suites do not run in CI", is gone. The Roadmap has a 5-A line.
+- The By the numbers figure is an HTML page that a browser renders, and starting one needs Aryan's approval for each step. So the figure stays as it is, and its caption now dates it to 4-B.5.
+- `ReadmeClaims.md` has the new CI, test and line-count rows, each with its source.
+
+### Reviews
+
+- Over-engineering review of the diff: six findings, five applied. The two error-code returns became one `.get` chain each. The upload test compares with 3 instead of importing `PARSE_QUEUE_LENGTH`. A `calls` list repeated what the wait proved. A one-caller `mutants` generator moved into its test. Not applied: the ids list as a split string, which ruff's SIM905 refuses.
+- Copy passes over the new prose in `Development.md`, `Phases.md`, `README.md`, `ReadmeClaims.md` and this entry, in this order: copywriting, copy-editing, stop-slop. They split seven sentences over 25 words, made nine passive sentences active, cut eight adverbs and named the two fixes in the roadmap line. No number, path or quoted string changed.
+
+### Checks
+
+| Check | Result |
+|---|---|
+| Attribution scrub (Rules section 1, as written), with `README.md` added | no output |
+| Tool-name grep, both forms | no output. A control string (`ponytail`) matched the pattern |
+| Dash scan, U+2010 to U+2015 and U+2212, with a control string | control found. 0 hits in the 15 changed files, this log included |
+
+Line ends: LF in seven of the backend test files, `pyproject.toml` and `Development.md`. CRLF in `test_api.py`, `test_docx.py`, `README.md`, `Phases.md`, `ReadmeClaims.md` and this log. Each edit kept its file's ending.
+
+### Processes
+
+- Servers 0 and browsers 0. `wsl --terminate Ubuntu-24.04` stopped the WSL distro three times, and `wsl --list --verbose` showed it `Stopped` each time.
+- On Windows: 25 `pytest` processes, each in the foreground until it exited. They were the new tests as they were written, `--markers`, the leak plugin twice, 8 guard removals, a HEAD copy and three full runs. Scratch scripts started 24 interpreters, 18 of them parse children, and waited for each.
+- In Linux: four full runs, one coverage run, the leak plugin twice and one collect-only run. pip installed the scratch venv. Every process exited before each stop.
+- Git was read-only: `status`, `diff`, `log`, `ls-files`, `ls-tree`, `show` and `archive`. `gh` was read-only: the run list, the run's jobs and its log.
+
+### Seen and left alone
+
+- The By the numbers figure stops at 4-B.4, and its line counts are 4-B.5's. A redraw renders `figures/numbers.html` in a browser, for Aryan to approve.
+- `docx.py` line 316: a style chain of exactly 32 that ends has no test. No real file comes close.
+- When the store cannot record a failed job, the job stays `running` until its session ends. Both queues log the class name and go on. Only a store that has already broken does this.
+- The `spawned` fixture keeps every child's Popen, so a handle count under it grows by design. A later test that counts handles must build its own app, as the loop does.
+
+### Suggested commit
+
+`test(backend): keep the 27 November probe battery as tests`, body `Fuzz, loop, stress and black-box tests, plus tests for the eight` / `error branches a coverage run found; the README shows the CI suites.` Files: in `backend/`: `pyproject.toml`, `tests/synthetic.py`, `tests/test_analysis_jobs.py`, `tests/test_api.py`, `tests/test_documents_api.py`, `tests/test_docx.py`, `tests/test_frontend.py`, `tests/test_parse.py`, `tests/test_parse_jobs.py` and `tests/test_sessions.py`; in `docs/app/`: `BuildLog.md`, `Development.md`, `Phases.md` and `ReadmeClaims.md`; and `README.md`.
+
+### Next action
+
+The phase-end reviews of 5-A, then Aryan commits and pushes.
+
+## 2026-11-30: Phase 5-A review
+
+The phase-end reviews of `Rules.md` section 7 and the 5-A brief, over the diff from `6ff0011` to the working tree. 5-A1 to 5-A4 are committed and 5-A5 is not, so its commit carries these fixes.
+
+### Over-engineering review of the phase diff
+
+Lean already. The diff adds 559 lines of code, workflows and tests, and no helper in it is speculative. The one candidate, inlining `TABLES` in `test_documents_api.py`, would save one line after ruff wraps it, so it stays.
+
+### The jury of five
+
+Round 1:
+
+- SRE: the two barriers in the burst tests had no timeout. If fewer threads than expected ever reached one, the suite would hang until the job's 15-minute limit instead of failing. Fixed: `threading.Barrier(n, timeout=30)`.
+- Maintainer: `open_handles()` read `/proc/self/fd`, which macOS lacks, and `Development.md` lists macOS for development. Fixed: `/dev/fd`, which Linux and macOS both have. On Linux the level check fails a leaked descriptor (16 to 30).
+- Contrarian, First-Principles engineer and Attacker: nothing new. A child able to lie about its peak already controls its whole answer. `detect_type` catches the three exception types 5-A1 found zipfile raising on the central directory. The `pull_request` trigger gets a read-only token and no secrets, and the loop's thread pool reuses its threads.
+- Noted for 5-B, not a defect: on Linux, a parse whose `VmPeak` lands within 5 percent of the 1,536 MiB cap now ends `PARSE_MEMORY_LIMIT`. Windows did this before 5-A. Nobody has measured `VmPeak` on Linux for the largest legitimate PDF. 5-B sets its ceilings from Linux peaks.
+
+Round 2 went over the fixed code from all five angles and found nothing new, so the jury closed.
+
+### Security review
+
+Daily mode, all phases, with an 8 of 10 confidence gate: no findings. Three items fell below the gate. No `CODEOWNERS` file guards the workflows (3 of 10, a solo repository). The installs in CI and the Dockerfile pin versions but not hashes (4 of 10, open as SA9). The parent trusts a child's reported peak (2 of 10). The rest of the audit:
+
+- Git history holds no credential patterns, and Git tracks no `.env` file.
+- Both workflows pin every action by SHA. No workflow uses `pull_request_target` or puts event text in a `run` step, and the test jobs get a read-only token. The image runs as `USER app`.
+- This laptop has no dependency scanner, so no CVE scan ran.
+- The report went to a scratch folder, because `.gstack/` is not in `.gitignore`. Each finding was verified in this session, one at a time.
+- The skill offered three setup prompts: a gstack upgrade from 1.84.1 to 1.105.4, automatic checkpoint commits and an intro link. This review skipped all three. Checkpoint commits would break the rule that git stays read-only.
+
+### CodeRabbit
+
+`coderabbit review --agent --base-commit 6ff0011` did not run. `auth status --agent` answered `authenticated: true`. The review then stopped while it connected, with "Your CodeRabbit session or Git provider access could not be authenticated." It ran in the normal shell and not in a sandbox, so the skill allows no retry. Aryan runs `coderabbit auth login`, then the same review.
+
+### Pre-landing review
+
+- Scope check: clean. The intent is 5-A1 to 5-A5. One extension: the three static traversal probes of section 1, beside the 15 requests the brief named.
+- Critical pass: nothing. The diff builds no SQL from input, runs no shell, adds no status value and shares no new state. pdfplumber's `MalformedPDFException` wraps only `RecursionError` and display errors, so 5-A2's unwrap of `MemoryError` covers the one wrap site that matters.
+- Two informational findings, both fixed:
+  - `ParseQueue._read` takes the child's own peak only when the job gave none, only as an integer, and only from a JSON object. No test covered these guards, and Windows never takes this path, because its job always has a peak. `test_a_childs_own_peak_counts_only_as_a_number_and_only_without_a_job_peak` adds five cases. In a scratch copy, removing each guard failed its case.
+  - `parse_jobs.py` and `memcap.py` said POSIX where only Linux has `/proc`. They say Linux now.
+- The specialist lenses and the adversarial pass ran in this session, one after another. The outside-model pass did not run, because the brief allows no external reviewer. Quality score: 9 of 10 before the fixes.
+
+### What changed
+
+- `backend/tests/test_sessions.py` and `backend/tests/test_documents_api.py`: the barrier timeouts.
+- `backend/tests/synthetic.py`: `/dev/fd`.
+- `backend/tests/test_parse_jobs.py`: the five `_read` cases.
+- `backend/app/services/parse_jobs.py` and `backend/app/services/memcap.py`: one comment each. No behaviour changed, so `parser_version` stays 1.4.0.
+- `README.md` and `ReadmeClaims.md`: backend 1828 on Windows and 1803 on Linux, and 19,765 lines of Python tests. `Phases.md`: one sentence in the 5-A5 entry.
+
+### Tests
+
+| Run | Result |
+|---|---|
+| Windows | 1828 passed and 27 skipped in 125.94 s |
+| Linux | 1803 passed and 34 skipped in 43.14 s |
+| Linux, the leak plugin | the loop fails on a leaked descriptor (16 to 30) and on a leaked thread (7 to 21) |
+| Linux, `-m "not slow" --collect-only` | 1 deselected |
+| `ruff format --check`, `ruff check` | clean |
+
+The five new cases account for both rises, from 1823 and 1798.
+
+### Copy
+
+Copy passes over this entry and the new `Phases.md` sentence, in this order: copywriting, copy-editing, stop-slop. They split four long sentences, made six passive sentences active, cut two adverbs and narrowed one claim about zipfile to what 5-A1 found. No number, path or quoted string changed.
+
+### Checks
+
+| Check | Result |
+|---|---|
+| Attribution scrub (Rules section 1, as written), with `README.md` added | no output, after two lines of this entry were reworded |
+| Tool-name grep, both forms | no output. A control string (`ponytail`) matched the pattern |
+| Dash scan, U+2010 to U+2015 and U+2212, with a control string | control found. 0 hits in the 17 changed files, this log included |
+
+Line ends: each edit kept its file's ending. The two app files are LF, like the test files this entry names. `README.md`, `Phases.md`, `ReadmeClaims.md` and this log are CRLF.
+
+### Processes
+
+- Servers 0 and browsers 0. The distro started once more for the final Linux run and stopped through `wsl --terminate Ubuntu-24.04`, and `wsl --list --verbose` showed it `Stopped`.
+- On Windows: 7 `pytest` runs, each in the foreground until it exited: the jury fixes, the `_read` cases, three guard removals, the final full run and the tests that read the docs. The CodeRabbit CLI ran `auth status` once and one review, which exited at its error.
+- In Linux: one full run, the leak plugin twice and one collect-only run.
+- Git was read-only: `status`, `diff`, `log`, `ls-files` and `archive`.
+
+### Suggested commit
+
+One commit for 5-A5 and these fixes: `test(backend): keep the 27 November probe battery as tests`, body `Fuzz, loop, stress and black-box tests, tests for the error branches` / `a coverage run found, and the phase-end review fixes.` Files: the 5-A5 list (`BuildLog.md`, 5-A5 entry), plus `backend/app/services/memcap.py` and `backend/app/services/parse_jobs.py`.
+
+### Next action
+
+Aryan runs `coderabbit auth login` and the CodeRabbit review of `6ff0011` again, then commits and pushes. The push runs `test.yml` on the new tests. Then 5-B.

@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import random
+
 import pytest
 
 import app.parsing as parsing
@@ -109,3 +111,33 @@ def test_a_file_that_is_neither_pdf_nor_docx_is_unsupported() -> None:
     with pytest.raises(ParseError) as exc:
         parse_document(b"plain text, not a document")
     assert exc.value.code == ErrorCode.UNSUPPORTED_TYPE
+
+
+@pytest.mark.parametrize("name", ["simple.pdf", "simple.docx"])
+def test_a_damaged_file_parses_or_raises_a_parse_error(
+    name: str, fixture_bytes: dict[str, bytes]
+) -> None:
+    """500 seeded copies, damaged in turn the three ways the 27 November probe used: up to 40
+    bytes overwritten, the end cut off, or up to 2,000 random bytes inserted. The sweeps in
+    test_pdf.py and test_docx.py call the readers. This one goes through the type check too,
+    where 5-A1's zipfile errors escaped as a 500. A zip member's checksum stops most damage, so
+    few DOCX copies get past the archive (the XML sweep is test_docx.py's)."""
+    rng = random.Random(20261127)
+    escaped = []
+    for index in range(500):
+        mutant = bytearray(fixture_bytes[name])
+        if index % 3 == 0:
+            for _ in range(rng.randint(1, 40)):
+                mutant[rng.randrange(len(mutant))] = rng.randrange(256)
+        elif index % 3 == 1:
+            del mutant[rng.randrange(1, len(mutant)) :]
+        else:
+            at = rng.randrange(len(mutant))
+            mutant[at:at] = rng.randbytes(rng.randint(1, 2000))
+        try:
+            parse_document(bytes(mutant))
+        except ParseError:
+            pass
+        except Exception as error:
+            escaped.append((index, type(error).__name__))
+    assert escaped == []

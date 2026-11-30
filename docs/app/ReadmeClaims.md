@@ -1,6 +1,6 @@
 # README claims
 
-Every number and checkable claim in `README.md`, with the file or the run it comes from. Written for 4-B.5 on 25 November 2026. The README keeps no figure that is not in this file.
+Every number and checkable claim in `README.md`, with the file or the run it comes from. Written for 4-B.5 on 25 November 2026. 5-A5 updated the tests, the CI and the line counts on 30 November 2026. The README keeps no figure that is not in this file.
 
 How each row was checked. **Copied**: the figure is the same string in the source file, matched by a script. **Read**: the value was read from the file or its code. **Counted**: counted with a command, given below. **Run**: measured in a run of this part, given in the second half.
 
@@ -39,7 +39,9 @@ How each row was checked. **Copied**: the figure is the same string in the sourc
 
 | Claim | Source | Checked |
 |---|---|---|
-| The image workflow starts by hand or on a v* tag, checks the model SHA-256, builds, starts a 4 GiB and 2 CPU container, runs the smoke test and publishes only after every step passed. It is the only workflow file | `.github/workflows/image.yml` | Read |
+| The test workflow runs the backend, frontend and ML suites on ubuntu-24.04 for every push to a branch and every pull request | `.github/workflows/test.yml` | Read |
+| The image workflow starts by hand or on a v* tag, waits for the test workflow, checks the model SHA-256, builds, starts a 4 GiB and 2 CPU container, runs the smoke test and publishes only after every step passed | `.github/workflows/image.yml` | Read |
+| The first run of the test workflow took 71 s, from 12:13:55 to 12:15:06 UTC on 30 November 2026 (run 46416613332, commit `ed82ee8`) | `gh run view 46416613332` | Read |
 
 ## Versions
 
@@ -55,6 +57,8 @@ How each row was checked. **Copied**: the figure is the same string in the sourc
 
 | Claim | Source | Checked |
 |---|---|---|
+| After the 5-A review: backend 1828 passed and 27 skipped on Windows, 1803 passed and 34 skipped on Linux (WSL2, Ubuntu 24.04) | docs/app/BuildLog.md (5-A review) | Run |
+| ML 600 run and 72 skipped on a fresh clone, in WSL2 and in CI run 46416613332 | docs/ml/BuildLog.md (5-A3), `gh run view 46416613332` | Copied |
 | Backend 1788 passed and 27 skipped, frontend 179 passed, run on 25 November 2026 before any change in this part | `the two baseline runs of this part` | Run |
 | 1-R: backend 769 and frontend 68 | docs/app/BuildLog.md (1-R) | Copied |
 | 4-B.4: frontend 170 to 179, backend 1,788 passed and 27 skipped | docs/app/Phases.md (4-B.4) | Copied |
@@ -101,7 +105,7 @@ How each row was checked. **Copied**: the figure is the same string in the sourc
 |---|---|
 | 46 categories, 41 from CUAD and 5 India extensions | `ml/configs/catalogue.json` holds 46 entries, 41 with an id that starts `cuad.` and 5 with `in.` |
 | Twelve font files | `git ls-files frontend/public/fonts` lists 12 `.woff2` files (and 3 license texts) |
-| 17,298 lines of Python in 84 source files, 19,356 in 66 test files | Physical lines, blank lines included, of the git-tracked `.py` files. A test file is one under `backend/tests/` or `ml/tests/`. Everything else is source |
+| 17,327 lines of Python in 84 source files, 19,765 in 66 test files (after the 5-A review). At 4-B.5: 17,298 and 19,356 | Physical lines, blank lines included, of the git-tracked `.py` files. A test file is one under `backend/tests/` or `ml/tests/`. Everything else is source |
 | 9,668 lines of TypeScript in 88 source files, 1,810 in 17 test files | The same count over git-tracked `.ts` and `.tsx` files. A test file is one that ends `.test.ts` or `.test.tsx` |
 | Frontend counts for 4-C1 (133) and 4-B (135) | `docs/app/Phases.md`, the 4-C1 and 4-B entries |
 

@@ -116,6 +116,19 @@ def test_a_missing_file_is_the_404_envelope(web: TestClient) -> None:
     _envelope(web.get("/no-such-file.js"), 404, "NOT_FOUND")
 
 
+# The static probes of 27 November, aimed at a file beside the dist instead of /etc/passwd
+@pytest.mark.parametrize(
+    "path", ["/../secret.txt", "/%2e%2e/secret.txt", "/assets/..%2f..%2fsecret.txt"]
+)
+def test_a_path_out_of_the_dist_is_the_404_envelope_and_never_the_file(
+    web: TestClient, dist: Path, path: str
+) -> None:
+    (dist.parent / "secret.txt").write_text("outside the dist", encoding="utf-8")
+    response = web.get(path)
+    _envelope(response, 404, "NOT_FOUND")
+    assert "outside the dist" not in response.text
+
+
 def test_a_static_file_refuses_a_write_with_the_envelope(web: TestClient) -> None:
     response = web.post("/")
     _envelope(response, 405, "METHOD_NOT_ALLOWED")

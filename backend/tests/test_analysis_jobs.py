@@ -16,6 +16,7 @@ from clauseanchor_core import AnalysisResult, ProgressEvent, text_digest
 from app.config import Settings
 from app.parsing.errors import WarningCode
 from app.parsing.model import ParsedDocument, ParseWarning, StructureNode
+from app.services import analysis_jobs
 from app.services.analysis_jobs import AnalysisQueue
 from app.services.store import JobRecord, Session, Store
 from tests.fake_core import DIGEST, MADE_UP_TEXT, FakeCore, add_parsed, parsed_document, real_result
@@ -409,6 +410,22 @@ def test_the_worker_goes_on_to_the_next_job_after_a_failure(rig: Rig) -> None:
     rig.wait(bad, "failed")
     rig.core.behave = rig.core.default
     assert rig.wait(rig.start(), "succeeded")
+
+
+def test_an_error_that_escapes_the_run_and_its_record_is_logged_and_the_worker_goes_on(
+    rig: Rig, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    def breaks(*_: object, **__: object) -> None:
+        raise RuntimeError(SECRET)
+
+    monkeypatch.setattr(analysis_jobs, "processing_complete", breaks)  # the one call with no try
+    monkeypatch.setattr(rig.store, "finish_analysis", breaks)
+    with caplog.at_level(logging.DEBUG):
+        for _ in range(2):
+            rig.start()
+        wait_until(lambda: caplog.text.count("job could not be recorded: RuntimeError") == 2)
+    assert caplog.text.count("analysis job failed: RuntimeError") == 2
+    assert SECRET not in caplog.text
 
 
 # --- queue -----------------------------------------------------------------------------------

@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import json
+import random
 from collections.abc import Callable
 from pathlib import Path
 
@@ -156,3 +158,68 @@ def test_capabilities_with_an_invalid_catalogue_is_a_503(
     bad = tmp_path / "bad.json"
     bad.write_text('{"catalogue_version": "x", "categories": []}', encoding="utf-8")
     _error(make_client(catalogue_path=bad).get(CAPABILITIES), 503, "CATALOGUE_UNAVAILABLE")
+
+
+# The 15 malformed requests of the 27 November probe. "{token}" becomes a live session's token.
+SESSION = {"Authorization": "Bearer {token}"}
+AS_JSON = {**SESSION, "Content-Type": "application/json"}
+MALFORMED = [
+    ("GET", "/jobs/../../etc/passwd", None, SESSION),
+    ("GET", "/documents/' OR 1=1 --", None, SESSION),
+    ("GET", "/documents/" + "a" * 5000, None, SESSION),
+    ("POST", "/documents", b"", SESSION),
+    ("POST", "/documents", b"just text, not a pdf", SESSION),
+    ("POST", "/documents", random.Random(20261127).randbytes(4096), SESSION),
+    ("POST", "/documents/x/analyses", b"{not json", AS_JSON),
+    ("POST", "/documents/x/analyses", json.dumps({"category_ids": ["a"] * 200}).encode(), AS_JSON),
+    ("POST", "/documents/x/analyses", b"{" + b'"a":1,' * 20000 + b'"b":1}', AS_JSON),
+    ("GET", "/capabilities", None, {"Authorization": "Bearer " + "x" * 10000}),
+    ("GET", "/jobs/1", None, {"Authorization": "Basic Zm9vOmJhcg=="}),
+    ("GET", "/jobs/1", None, {}),
+    ("DELETE", "/sessions/current", None, {"Authorization": "Bearer not-a-token"}),
+    ("PUT", "/sessions", None, {}),
+    ("PATCH", "/documents/1", None, SESSION),
+]
+# A piece of each request that must not come back in any reply, the session's token included
+SENT = (
+    b"passwd",
+    b"OR 1=1",
+    b"aaaaaaaaaa",
+    b"not a pdf",
+    b"not json",
+    b'"a":1',
+    b"xxxxxxxxxx",
+    b"Zm9vOmJhcg",
+    b"not-a-token",
+)
+
+
+@pytest.mark.parametrize(
+    ("method", "path", "body", "headers"),
+    MALFORMED,
+    ids=[
+        "dot-segments",
+        "sql-id",
+        "long-id",
+        "empty-upload",
+        "text-upload",
+        "noise-upload",
+        "broken-json",
+        "200-ids",
+        "20000-keys",
+        "long-token",
+        "basic-auth",
+        "no-auth",
+        "bad-token",
+        "put",
+        "patch",
+    ],
+)
+def test_a_malformed_request_never_gets_a_500_or_its_own_input_back(
+    client: TestClient, method: str, path: str, body: bytes | None, headers: dict[str, str]
+) -> None:
+    token = client.post(SESSIONS).json()["token"]
+    sent = {name: value.format(token=token) for name, value in headers.items()}
+    reply = client.request(method, "/api/v1" + path, content=body, headers=sent)
+    assert reply.status_code < 500
+    assert [piece for piece in (*SENT, token.encode()) if piece in reply.content] == []
