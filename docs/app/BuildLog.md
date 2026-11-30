@@ -5134,3 +5134,92 @@ Line ends: LF in the six `ml/tests/` files and `Development.md`, CRLF in `BuildL
 ### Next action
 
 Aryan commits and pushes. Then 5-A4, the CI test job.
+
+## 2026-11-30: Part 5-A4, a CI test job
+
+Brief: `.handoff/5-A_test_hardening_prompt.md`, part 5-A4, with the 5-A4 finding of the phase-start review. That finding moved the tests into their own `test.yml`, which runs on every push and pull request and which `image.yml` calls before the image job. It also put CPU torch from the CPU index before `ml/requirements-baseline.txt`. Aryan added three rules for the test jobs: a read-only token, a time limit and `persist-credentials: false`. The phase overrides `Rules.md` section 1 for `.github/workflows/` in this part. No server and no browser ran, and nothing was installed on Windows.
+
+### Start
+
+- Aryan committed and pushed 5-A3 as `ed97d59`, which is HEAD. `git status` showed a clean tree before this part.
+- Backend before: 1793 passed and 27 skipped on Windows, 1768 passed and 34 skipped on Linux (5-A2, 5-A3). This part changes no code.
+
+### How the commands were proven
+
+- WSL2, Ubuntu 24.04, Python 3.12.3, as root. HEAD came from `git -c core.autocrlf=false archive HEAD`. Each job got its own fresh copy under `/root/ca/ci` and its own new environment, as each job gets its own runner. That meant one venv for the backend, one for ML, and Node for the frontend. The script set `CI=true`, as a runner does. The jobs ran one at a time: backend, frontend, ML.
+- The distro had no Node. `node-v22.23.5-linux-x64.tar.xz` (31,062,912 bytes) came from `https://nodejs.org/dist/latest-v22.x/`, and its SHA-256 matched that folder's `SHASUMS256.txt`. With `node-version: "22"`, setup-node also takes the latest 22. Node stays in `/root/ca/node22`.
+- pip took torch and other wheels from the cache that 5-A3 filled. A runner downloads them, so a runner's installs take longer than the times below.
+- A script compared the 14 commands in `test.yml` with the 14 that passed in the run: the same commands in the same order.
+
+### What changed
+
+- `.github/workflows/test.yml`, new. It starts on a push to any branch, on a pull request and on `workflow_call`. Its push trigger skips tags, because `image.yml` runs it for a `v` tag. Without that filter a tag push would run every suite twice. The whole file has `permissions: contents: read`. It has three jobs on `ubuntu-24.04`, and each checks out with `persist-credentials: false`:
+  - `backend`, 15 minutes: Python 3.12, `pip install -r requirements-dev.txt -c constraints.txt`, `ruff format --check .`, `ruff check .`, `pytest`.
+  - `frontend`, 10 minutes: Node 22, `npm install --global pnpm@10.34.3` (the Dockerfile's pnpm), `pnpm install --frozen-lockfile`, `pnpm typecheck`, `pnpm test`, `pnpm build`, `pnpm check:dist`.
+  - `ml`, 20 minutes: Python 3.12, `pip install torch==2.9.1 --index-url https://download.pytorch.org/whl/cpu`, `pip install -r ml/requirements-baseline.txt`, `pip install -e ./ml`, `python -m unittest discover -s ml/tests`.
+- `.github/workflows/image.yml`: a new first job, `test`, calls `./.github/workflows/test.yml` with `permissions: contents: read`, and the image job has `needs: test`. The file grants `packages: write` at the top. GitHub's page on reusing workflows says that a called workflow gets the token's default permissions when the calling job sets none. It also says the called file can only lower what it gets. So the calling job sets read-only itself. GitHub allows no `timeout-minutes` on a calling job, so the limits sit on the jobs in `test.yml`. A local call runs the called file from the caller's own commit. `image.yml` now pins `actions/checkout` by SHA.
+- The pins. `gh api repos/<action>/commits/<tag>` resolved each tag, and each is a plain tag on a commit. `actions/checkout` v7.0.1 is `3d3c42e5aac5ba805825da76410c181273ba90b1`, `actions/setup-python` v7.1.0 is `6d4fd22b20465ccc0f7354476588e8df7c9ca0e0`, and `actions/setup-node` v7.1.0 is `949feb2413d6458794dcd2491c4babbbce0c15c1`. checkout keeps the version 4-B chose. The two setup actions are the latest releases, from 22 and 8 October 2026. All three run on Node 24.
+- Python is `3.12`, which takes the latest patch, as the Dockerfile's `python:3.12-slim` does. Node is `22`, as in the Dockerfile's `node:22-slim`.
+- The time limits are 11 to 32 times the proof run's job times: 80 s for the backend, 19 s for the frontend and 85 s for ML. That leaves room for a runner's first download of torch and the npm packages.
+- The repository is public, so its runs on standard runners cost nothing.
+- Docs: `Architecture.md` section 8 (the flowchart, the workflow row and a new row for the test workflow), `Deploy.md` (step 4 of building the image), `Development.md` (a paragraph under "Test on Linux") and `Phases.md` (the 5-A4 tick and SA9).
+
+### Tests
+
+The proof run in WSL2, on `ed97d59`:
+
+| Command | Result | Time |
+|---|---|---|
+| Backend install | exit 0 | 13 s |
+| `ruff format --check .` and `ruff check .` | clean | 1 s |
+| `pytest` | 1768 passed, 34 skipped, 1 warning | 66 s |
+| pnpm, then the 46 frontend packages | exit 0 | 8 s |
+| `pnpm typecheck` | exit 0 | 7 s |
+| `pnpm test` | 179 passed | 2 s |
+| `pnpm build` and `pnpm check:dist` | exit 0, the dist check passed | 2 s |
+| The three ML installs | exit 0 | 67 s |
+| `python -m unittest discover -s ml/tests` | 600 run, OK, 72 skipped | 18 s |
+
+- The whole run took 3 min 30 s, from 11:52:59 to 11:56:29.
+- The warning comes from Starlette: its test client deprecates `httpx`, and FastAPI's `testclient.py` imports it.
+- YAML: actionlint is not installed on this laptop. Both files load with `yaml.safe_load` (PyYAML 6.0.3). A scratch script then checked the part's rules: every `uses:` is a 40-character SHA or a local workflow, the three triggers, the read-only token, a time limit and `persist-credentials: false` on every job, only the keys GitHub allows on a calling job, `needs: test`, LF line ends, no tabs and no dashes. A control copy, with one action pinned by tag and `needs` removed, failed on both.
+- Windows, after the first docs changes: `ruff format --check` and `ruff check` clean, `pytest` 1793 passed and 27 skipped in 375.59 s, the same counts as before. The copy passes changed `Phases.md` during that run, so `test_catalogue.py`, which reads it, ran again on the final text: 24 passed.
+- The first real run waits for Aryan's push. Its run time goes into this log after it.
+
+### Reviews
+
+- Over-engineering review of the diff: one cut, applied. `defaults.run.shell: bash` left `test.yml`, because the runner's default shell is bash with `-e`, and no step uses a pipe. Kept: one step per check, where one step per job would save about 8 lines. Separate steps let the run page name the check that failed, and `Deploy.md` step 6 asks Aryan to open that step.
+- Copy passes over the new prose in `Architecture.md`, `Deploy.md`, `Development.md`, `Phases.md`, the workflow comments and this entry, in this order: copywriting, copy-editing, stop-slop. They split six sentences over 25 words, and rewrote ten that had a passive verb or an adverb. They also replaced the keyword "needs" with "waits for" in `Phases.md`, named the three suites where "all three" was unclear, and put the job names in code form in `Deploy.md`. One number changed: "about ten times" for the time limits was wrong for the frontend, so this entry gives the ratios, 11 to 32. No other number, path or quoted string changed.
+
+### Checks
+
+| Check | Result |
+|---|---|
+| Attribution scrub (Rules section 1, as written), with `.github/` and this entry added | no output |
+| Tool-name grep, both forms, with the two workflow files added to the first | no output. A control string (`ponytail`) matched the pattern |
+| Dash scan, U+2010 to U+2015 and U+2212, with a control string | control found. 0 hits in the 7 changed files and this entry |
+| Workflow rule check and command comparison, after the last edit to `test.yml` | both pass |
+
+Line ends: LF in `test.yml`, `image.yml`, `Deploy.md` and `Development.md`, CRLF in `Architecture.md`, `BuildLog.md` and `Phases.md`. Each edit kept its file's ending.
+
+### Processes
+
+- Servers 0 and browsers 0. The WSL distro started once and stopped once, through `wsl --terminate Ubuntu-24.04`, and `wsl --list --verbose` showed it `Stopped`.
+- In Linux: one check script, then one proof script that ran the three jobs in order, each command in the foreground until it exited. On Windows: one backend run, then `test_catalogue.py` again. One heavy process at a time.
+- Git was read-only: `status`, `diff`, `log`, `rev-parse` and `archive`. `gh` was read-only: the releases of the three actions, the commit behind each tag, and the repository's visibility.
+
+### Seen and left alone
+
+- `README.md` line 55 says the CI "does not run the test suites", and limitation 10 says the same. This commit makes both false, but only the first green run proves it. The end of 5-A updates the README once, with the test counts, as 5-A2 decided.
+- The jobs cache nothing. Runs on a public repository cost nothing, so a pip or pnpm cache would only save minutes. Add one if the run time matters.
+- Python and Node take the latest patch, as the Dockerfile's base images do. The floating base images and the installs without hashes stay open under SA9.
+- A pull request from a branch of this repository runs the suites twice: once for the push and once for the pull request.
+- The ML job runs `unittest` only, as the brief asks, and does not install pytest. In 5-A3, pytest gave 530 passed and 89 skipped on this tree.
+
+### Suggested commit
+
+`build: run every test suite in CI on each push and before the image`, body `test.yml runs the backend, frontend and ML suites; image.yml needs it.` Files: `.github/workflows/test.yml` (new), `.github/workflows/image.yml`, and in `docs/app/`: `Architecture.md`, `BuildLog.md`, `Deploy.md`, `Development.md` and `Phases.md`.
+
+### Next action
+
+Aryan commits and pushes. The push starts the first run of `test.yml`, and its run time goes into this log. Then 5-A5, the probes as tests.

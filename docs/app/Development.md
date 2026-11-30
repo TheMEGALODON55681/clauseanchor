@@ -152,6 +152,8 @@ cd ~/ca/repo/backend
 
 The ML suite runs the same way in its own venv. The commands are in `docs/ml/README_ML.md`.
 
+GitHub Actions runs the backend, frontend and ML suites on every push to a branch and on every pull request. `.github/workflows/test.yml` runs them on Ubuntu 24.04 with the install and test commands of this file and `docs/ml/README_ML.md`.
+
 When you finish, run `wsl --terminate Ubuntu-24.04` from Windows to give back the memory.
 
 ## Frontend

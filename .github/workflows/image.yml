@@ -2,7 +2,8 @@ name: image
 
 # Builds the deployment image, tests it with a real analysis, and publishes it to the GitHub
 # Container Registry. Run it from the Actions tab, or push a tag that starts with v. It is heavy,
-# so a plain push to main does not start it. docs/app/Deploy.md says how to use it.
+# so a plain push to main does not start it. Every test suite in test.yml runs first, and the image
+# job starts only when they all pass. docs/app/Deploy.md says how to use it.
 on:
   workflow_dispatch:
   push:
@@ -23,12 +24,19 @@ defaults:
     shell: bash
 
 jobs:
+  # The token the test jobs get may read the code and nothing else
+  test:
+    uses: ./.github/workflows/test.yml
+    permissions:
+      contents: read
+
   image:
+    needs: test
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     steps:
       - name: Check out the code
-        uses: actions/checkout@v7.0.1
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
 
