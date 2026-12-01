@@ -7,6 +7,9 @@ MAX_PDF_PAGES = 100
 MAX_TEXT_CHARS = 500_000  # code points of source_text, separators included
 MAX_ARCHIVE_BYTES = 100 * 1024 * 1024  # total uncompressed size of a DOCX archive
 MAX_DECODED_CONTENT_BYTES = 8 * 1024 * 1024  # PDF page content and Form XObjects, after Flate
+# Every stream one PDF decodes, through every filter (5-B1): 7.85 times the most a real file
+# in data/ decodes, 3,206,448 bytes.
+MAX_DECODED_BYTES = 24 * 1024 * 1024
 MAX_DOCX_PARAGRAPHS = 100_000  # w:p read from every part of a DOCX, empty ones included
 
 

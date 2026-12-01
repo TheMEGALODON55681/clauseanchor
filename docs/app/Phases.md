@@ -772,6 +772,27 @@ The phase-start review on 29 November changed the brief in four places (`BuildLo
 
 5-A closed on 1 December 2026. A second run of the phase-end diff review, over `6ff0011` to `f5e7dd9`, found five problems. The loop test checked the parse queue's map before the worker had emptied it. `Development.md` had two problems: the Linux copy step failed on a tracked file deleted on disk, and the setup step wiped all of `~/ca`. The 5-A4 entry above still called the first CI run pending. `docs/ml/README_ML.md` offers macOS where the pinned CPU torch has no Intel build. A follow-up commit fixes the first four. The fifth waits for Aryan, who owns `docs/ml/` (`BuildLog.md`, Phase 5-A review).
 
+### 5-B: close the three PDF bomb gaps
+
+The 27 November probe found three ways past the PDF budget (`.handoff/5-0_status_and_test_report.md` section 6). pdfminer decoded object streams, fonts and ToUnicode maps outside it. It interprets a shared stream at every draw, while the budget counts the stream once. And the text cap runs only after every page is laid out. 5-B closes all three (`.handoff/5-B_pdf_bomb_prompt.md`), and every real contract in `data/` must parse to the same `to_json` hash as before.
+
+The phase-start review on 1 December changed the brief in four places (`BuildLog.md`, 5-B1):
+
+- 5-B1: LZW, RunLength and pdfminer's Flate fallback join the decode budget, and a bounded linear version replaces the quadratic fallback. All three join the bomb table and the 5-B5 test.
+- 5-B2 counts content operators that run again from a stream already run once (a form drawn again, or content shared by pages), and `Do` calls. A cap on total operators, sized from the densest real page times 100 pages, backs both up.
+- 5-B3 caps the size of each DOCX XML part (`TOO_MUCH_TEXT`) in the archive pass that already sums sizes, at about 8 times the real maximum. python-docx builds the whole tree before the reader counts any text.
+- 5-B5 tests assert the code and where each budget stopped (bytes, operators), with a 30 s hang guard and the Linux peak. The 2 s and 3 s ceilings come from runs through the parse child and go in the log, not into pytest.
+
+Aryan also kept a 5-B4 task: run every real file in `data/` through the parse child in WSL, and record each `VmPeak` as a share of the 1,536 MiB cap.
+
+- [x] **5-B1** One decode budget for every stream pdfminer decodes
+  `fix(parser): put every stream a PDF decodes under one budget`
+  Every stream pdfminer decodes now spends from one 24 MiB budget per file, 7.85 times the most any of the 33 real files decodes (3,206,448 bytes). `pdf.py` replaces `PDFStream.decode` of the pinned pdfminer with `_decode`, which keeps its filters and their output. A pre-scan could not work here, because pdfplumber decodes the cross-reference stream as it opens the file. Flate, LZW and RunLength spend each byte as it comes out. A stage written in pure Python first pays 16 budget bytes for each byte it reads, which holds the slowest under 0.75 s. On Linux, files B, C and D now stop with `TOO_MUCH_TEXT` in 0.23 to 0.24 s at 78 MiB, where each used to reach the memory cap. File A is unchanged. The part found five more holes and closed them. pdfminer's LZW decoder rebuilt its table at every clear code and copied the table into a debug call at every code. Its fax decoder took 8.5 s over 789 bytes, so fax data now stays as stored. Its PNG predictor reached the memory cap on a billion columns. pdfplumber drops any error it meets while reading the metadata, and its `close()` built every page of a refused file (90,000 pages: 7.82 s before, 0.81 s now). All 33 real files parse to the same hash, so `parser_version` stays 1.4.0 (`BuildLog.md`, 5-B1).
+- [ ] **5-B2** A work budget for interpretation
+- [ ] **5-B3** Stop text extraction at the cap
+- [ ] **5-B4** Prove nothing real changed
+- [ ] **5-B5** Tests that keep it closed
+
 ---
 
 ## Frontend track

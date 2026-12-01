@@ -477,7 +477,7 @@ A rejected file raises `ParseError`. Its message is the code alone, so no docume
 | `ENCRYPTED_PDF` | A PDF needs a password to open. An owner-password file that opens without one parses | refined |
 | `SCANNED_PDF` | Every page that has content is scanned. A blank page does not count | refined |
 | `TOO_MANY_PAGES` | A PDF has more than 100 pages. Checked before any text is read | same |
-| `TOO_MUCH_TEXT` | The decoded page content passes 8 MiB (PDF), or a PDF content stream names more than one filter that can grow the data (Flate, LZW or RunLength), whatever it holds, or a DOCX holds more than 100,000 paragraphs, empty ones included, or the text passes 500,000 code points (PDF and DOCX) | refined |
+| `TOO_MUCH_TEXT` | The decoded page content passes 8 MiB (PDF), or a PDF content stream names more than one filter that can grow the data (Flate, LZW or RunLength), whatever it holds, or everything a PDF decodes passes 24 MiB (section 11), or a DOCX holds more than 100,000 paragraphs, empty ones included, or the text passes 500,000 code points (PDF and DOCX) | refined |
 | `ARCHIVE_TOO_LARGE` | The members of a DOCX archive inflate to more than 100 MiB. The parser counts the bytes it reads, and stops at the limit | refined |
 | `ARCHIVE_UNSAFE` | A member name is absolute, has a drive letter or has a `..` segment, after backslashes become slashes. Or a member uses a compression method other than stored or Flate | refined |
 | `TRACKED_CHANGES_PRESENT` | `ins`, `del`, `moveFrom` or `moveTo` appears in the document, a header, a footer, the footnotes or the endnotes, in any element position. The user accepts all changes and uploads again | refined |
@@ -509,6 +509,7 @@ A warning is `ParseWarning(code, page, detail)`. `page` is a 1-based PDF page or
 | Input size | 10 MiB | `FILE_TOO_LARGE` | same |
 | PDF pages | 100 | `TOO_MANY_PAGES` | same |
 | Decoded PDF page content, content streams and Form XObjects, each stream counted once | 8 MiB, decoded incrementally and aborted as soon as the total passes. A stream with more than one growing filter (for example Flate twice) counts as over the limit without being decoded | `TOO_MUCH_TEXT` | refined |
+| Everything a PDF decodes: every stream through every filter, with object streams, fonts and ToUnicode maps. A filter stage written in pure Python (LZW, RunLength, ASCII85, a predictor) also counts 16 bytes for each byte it reads, before it runs | 24 MiB, counted as each stream decodes and stopped as soon as the total passes | `TOO_MUCH_TEXT` | new |
 | Text | 500,000 code points | `TOO_MUCH_TEXT` | same |
 | DOCX paragraphs, every part together, empty ones included | 100,000 | `TOO_MUCH_TEXT` | new |
 | DOCX archive, total uncompressed size, counted as the members are read | 100 MiB | `ARCHIVE_TOO_LARGE` | refined |
@@ -564,7 +565,7 @@ The first message listed no ceilings, so this whole section is new. The last col
 
 | Case | Marked |
 |---|---|
-| Only Flate streams are measured, behind any leading ASCII85 or ASCIIHex filter. A stream whose only growing filter is LZW or RunLength counts its stored length. Font programs, ToUnicode maps and object streams are not budgeted: one 64 MiB font program added 64 MiB. The API's child process memory cap is the bound (2-C). Of three 8 MiB PDFs built in 2-C, the mix of operators and text peaked at 1,028 MiB of committed memory and the one of paths at 1,332 MiB | No |
+| The 24 MiB decode budget bounds the bytes a PDF decodes, not what pdfminer then does with them: pdfminer parses a ToUnicode map or an object stream inside the budget in full. The parser leaves a CCITT fax stream as stored, as pdfminer leaves the other image codecs, so a page whose content claims that filter is read from its stored bytes. The API's child process memory cap is the bound (2-C). Of three 8 MiB PDFs built in 2-C, the mix of operators and text peaked at 1,028 MiB of committed memory and the one of paths at 1,332 MiB | No |
 | The budget bounds size and not time. A 16 KB file that decodes to 16 MB took 186 s, and nothing bounds the number of text operations either: 3,000 gaps on one page took 9.3 s, all of it in pdfminer. The API's child process kill is the real bound, at 120 s. In 2-C the slowest case, an 8 MiB stream of operators and text, took 22.55 to 22.72 s in three runs | No |
 | A DOCX part is parsed in full before the paragraph limit applies, so a large part costs memory. In 2-C, parts of empty paragraphs of 12, 25 and 50 MiB peaked at 334, 664 and 1,298 MiB of committed memory, about 25 MiB for each MiB of part. A 100 MiB part would need about 2.5 GiB (extrapolated, not built). The API's child process memory cap of 1,536 MiB ends it, at about 57 percent of that peak | No |
 | An owner-password PDF parses. The parser does not enforce usage permissions | No |

@@ -7,6 +7,7 @@ import statistics
 import zlib
 from bisect import bisect_left, bisect_right
 from collections.abc import Iterator
+from contextvars import ContextVar
 from dataclasses import dataclass
 from itertools import accumulate, chain, groupby, islice, pairwise
 from typing import Literal
@@ -14,23 +15,31 @@ from typing import Literal
 import pdfplumber
 from pdfminer.ascii85 import ascii85decode, asciihexdecode
 from pdfminer.pdfdocument import PDFPasswordIncorrect
+from pdfminer.pdfexceptions import PDFNotImplementedError
 from pdfminer.pdfpage import PDFPage
 from pdfminer.pdftypes import (
     LITERALS_ASCII85_DECODE,
     LITERALS_ASCIIHEX_DECODE,
+    LITERALS_CCITTFAX_DECODE,
+    LITERALS_DCT_DECODE,
     LITERALS_FLATE_DECODE,
+    LITERALS_JBIG2_DECODE,
+    LITERALS_JPX_DECODE,
     LITERALS_LZW_DECODE,
     LITERALS_RUNLENGTH_DECODE,
     PDFStream,
+    int_value,
     resolve1,
 )
 from pdfminer.psexceptions import PSException
+from pdfminer.utils import apply_png_predictor, apply_tiff_predictor
 from pdfplumber.page import Page
 from pdfplumber.utils.exceptions import MalformedPDFException, PdfminerException
 
 from app.parsing.assemble import TextAssembler
 from app.parsing.detect import pdf_start
 from app.parsing.errors import (
+    MAX_DECODED_BYTES,
     MAX_DECODED_CONTENT_BYTES,
     MAX_PDF_PAGES,
     ErrorCode,
@@ -116,6 +125,23 @@ _UNMAPPED = re.compile(r"\(cid:\d+\)")
 
 _FLATE_CHUNK = 64 * 1024  # bytes of Flate output read per step while measuring a stream (A11)
 _GROWING_FILTERS = (*LITERALS_FLATE_DECODE, *LITERALS_LZW_DECODE, *LITERALS_RUNLENGTH_DECODE)
+
+# 5-B1: a filter stage written in pure Python (LZW, RunLength, ASCII85 and the predictors) pays
+# this many budget bytes for each byte it reads, before it runs, so it reads 1.5 MiB at most.
+# The slowest, LZW on clear codes, takes 0.5 s a MiB, so no stage runs much past 0.75 s.
+_PYTHON_COST = 16
+_IMAGE_FILTERS = (
+    *LITERALS_CCITTFAX_DECODE,
+    *LITERALS_DCT_DECODE,
+    *LITERALS_JBIG2_DECODE,
+    *LITERALS_JPX_DECODE,
+)
+_LZW_BASE = [bytes((c,)) for c in range(256)] + [b"", b""]  # 256 clears the table, 257 is a no-op
+_LZW_WIDTHS = {511: 10, 1023: 11, 2047: 12}  # the code width from this table length on
+_LZW_ENTRIES = 4096  # a 12-bit code reaches no entry past this
+# The decode budget left to the file _read is reading. None outside it, so a stream decoded
+# anywhere else has no limit.
+_decode_left: ContextVar[int | None] = ContextVar("decode_left", default=None)
 
 # Both libraries put raw document bytes into log records and exception text (A1).
 for _name in ("pdfminer", "pdfplumber"):
@@ -228,6 +254,151 @@ def _check_budget(pages: list[PDFPage]) -> None:
                 raise ParseError(ErrorCode.TOO_MUCH_TEXT)
 
 
+def _spend(size: int) -> None:
+    """Takes size bytes from the decode budget of the file being read (5-B1)."""
+    left = _decode_left.get()
+    if left is not None:
+        _decode_left.set(left - size)
+        if left < size:
+            raise ParseError(ErrorCode.TOO_MUCH_TEXT)
+
+
+def _inflate(data: bytes) -> bytes:
+    """What pdfminer makes of a Flate stream, in one linear pass that spends each chunk as it
+    comes out. pdfminer tries zlib.decompress, and after any error feeds the stream to zlib one
+    byte at a time: that keeps the output of a stream that stops early, and of one whose error
+    lies in its last three bytes (the checksum), and gives nothing for an error before them.
+    That fallback is quadratic (8.5 s for 16 KB), so it is never called."""
+    inflater = zlib.decompressobj()
+    out = bytearray()
+    cut = max(len(data) - 3, 0)
+    pieces = [data[:cut], *(data[i : i + 1] for i in range(cut, len(data)))]
+    for number, piece in enumerate(pieces):
+        try:
+            while True:
+                chunk = inflater.decompress(piece, _FLATE_CHUNK)
+                _spend(len(chunk))
+                out += chunk
+                piece = inflater.unconsumed_tail
+                if len(chunk) < _FLATE_CHUNK:  # output was not capped, so none is waiting
+                    break
+        except zlib.error:
+            return bytes(out) if number else b""
+    return bytes(out)
+
+
+def _lzw(data: bytes) -> bytes:
+    """What pdfminer's lzwdecode makes of data. pdfminer's decoder rebuilds its table at every
+    clear code and copies the whole table into a debug call at every code: 225 KB of clear
+    codes took 10 s, and 62 KB of one-byte codes 6 s, for next to no output. Entries past the
+    4,096 a code can reach are not kept, where pdfminer keeps adding them."""
+    _spend(_PYTHON_COST * len(data))
+    out = bytearray()
+    table: list[bytes] = []
+    previous = b""
+    width = 9
+    buffer = held = 0
+    for byte in data:
+        buffer = buffer << 8 | byte
+        held += 8
+        if held < width:
+            continue
+        held -= width
+        code = buffer >> held
+        buffer &= (1 << held) - 1
+        if code == 256:
+            table, previous, width = _LZW_BASE.copy(), b"", 9
+            continue
+        if code == 257:
+            continue
+        if not previous:
+            entry = table[code]  # IndexError, as in pdfminer, if no clear code came first
+        else:
+            if code < len(table):
+                entry = table[code]
+            elif code == len(table):
+                entry = previous + previous[:1]
+            else:
+                break  # pdfminer ends the data at a code past the table
+            if len(table) < _LZW_ENTRIES:
+                table.append(previous + entry[:1])
+                width = _LZW_WIDTHS.get(len(table), width)
+        previous = entry
+        _spend(len(entry))
+        out += entry
+    return bytes(out)
+
+
+def _runlength(data: bytes) -> bytes:
+    """What pdfminer's rldecode makes of data, spent run by run. pdfminer builds the output as
+    a list of ints, 8 bytes each. A run cut short by the end of the data keeps what is there,
+    where pdfminer raises."""
+    _spend(_PYTHON_COST * len(data))
+    out = bytearray()
+    index = 0
+    while index < len(data) and data[index] != 128:
+        length = data[index]
+        if length < 128:
+            run = data[index + 1 : index + length + 2]
+            index += length + 2
+        else:
+            run = data[index + 1 : index + 2] * (257 - length)
+            index += 2
+        _spend(len(run))
+        out += run
+    return bytes(out)
+
+
+def _predict(params: dict[str, object], data: bytes) -> bytes:
+    """pdfminer's predictor step. Both predictors loop in pure Python, and the PNG one first
+    builds a list of Columns entries, so the step pays for both before it runs."""
+    predictor = int_value(params["Predictor"])
+    if predictor == 1:
+        return data
+    colors = int_value(params.get("Colors", 1))
+    columns = int_value(params.get("Columns", 1))
+    bits = int_value(params.get("BitsPerComponent", 8))
+    _spend(_PYTHON_COST * (len(data) + max(columns, 0)))
+    if predictor == 2:
+        return apply_tiff_predictor(colors, columns, bits, data)
+    if predictor >= 10:
+        return apply_png_predictor(predictor, colors, columns, bits, data)
+    raise PDFNotImplementedError
+
+
+def _decode(self: PDFStream) -> None:
+    """Stands in for PDFStream.decode of pdfminer.six 20260107, the pinned version, which every
+    stream pdfminer reads passes through: page content and forms, object and cross-reference
+    streams, fonts and CMaps. It keeps pdfminer's filters, their order and their output, and
+    puts every stage under the file's decode budget (5-B1). A CCITT fax image stays as stored,
+    as pdfminer leaves the other image codecs: the parser never reads an image, and pdfminer's
+    fax decoder took 128 s over 200 bytes."""
+    data = self.rawdata or b""
+    if self.decipher:
+        data = self.decipher(self.objid, self.genno, data, self.attrs)
+    for name, params in self.get_filters():
+        if name in LITERALS_FLATE_DECODE:
+            data = _inflate(data)
+        elif name in LITERALS_LZW_DECODE:
+            data = _lzw(data)
+        elif name in LITERALS_RUNLENGTH_DECODE:
+            data = _runlength(data)
+        elif name in LITERALS_ASCII85_DECODE:
+            _spend(_PYTHON_COST * len(data))
+            data = ascii85decode(data)
+        elif name in LITERALS_ASCIIHEX_DECODE:
+            data = asciihexdecode(data)
+        elif name not in _IMAGE_FILTERS:
+            raise PDFNotImplementedError  # Crypt and unknown filters, as in pdfminer
+        if params and "Predictor" in params:
+            data = _predict(params, data)
+    self.data = data
+    self.rawdata = None
+
+
+PDFStream.decode = _decode
+
+
 def _has_annotation_text(annots: object) -> bool:
     """True when a Widget or FreeText annotation holds text. The layout never sees it (A10)."""
     items = resolve1(annots)
@@ -266,27 +437,43 @@ def _page(page: Page) -> _Page:
 
 def _read(data: bytes) -> tuple[list[_Page], bool]:
     """Returns the pages, and whether any annotation holds text. The only place library errors
-    are caught. The page count and the content budget are settled before any text is read."""
+    are caught. The page count and the content budget are settled before any text is read, and
+    every stream decoded on the way spends from one decode budget (5-B1)."""
+    budget = _decode_left.set(MAX_DECODED_BYTES)
     try:
-        with pdfplumber.open(io.BytesIO(data[max(pdf_start(data), 0) :])) as pdf:
-            sources = list(islice(PDFPage.create_pages(pdf.doc), MAX_PDF_PAGES + 1))
-            if len(sources) > MAX_PDF_PAGES:
-                raise ParseError(ErrorCode.TOO_MANY_PAGES)
-            _check_budget(sources)
-            pages = pdf.pages
-            return [_page(p) for p in pages], any(
-                _has_annotation_text(p.page_obj.annots) for p in pages
-            )
+        pdf = pdfplumber.open(io.BytesIO(data[max(pdf_start(data), 0) :]))
+        sources = list(islice(PDFPage.create_pages(pdf.doc), MAX_PDF_PAGES + 1))
+        if len(sources) > MAX_PDF_PAGES:
+            raise ParseError(ErrorCode.TOO_MANY_PAGES)
+        _check_budget(sources)
+        pages = pdf.pages
+        read = (
+            [_page(p) for p in pages],
+            any(_has_annotation_text(p.page_obj.annots) for p in pages),
+        )
+        # Closed on success only, to drop the layout pdfplumber keeps for each page. close()
+        # builds every page first, so after an error it would read again what was refused (a
+        # 120,000-page file took 22 s to be refused). The stream is ours and needs no closing.
+        pdf.close()
+        # pdfplumber drops any error it meets while it reads the document information, so a
+        # budget spent there raises nothing until here.
+        if (_decode_left.get() or 0) < 0:
+            raise ParseError(ErrorCode.TOO_MUCH_TEXT)
+        return read
     except PdfminerException as error:
         wrapped = error.args[0] if error.args else None
         # pdfplumber wraps a refused allocation too, which the parse child must still see
         if isinstance(wrapped, MemoryError):
             raise MemoryError from None
+        if isinstance(wrapped, ParseError):  # the decode budget, spent inside pdfplumber
+            raise wrapped from None
         if isinstance(wrapped, PDFPasswordIncorrect):
             raise ParseError(ErrorCode.ENCRYPTED_PDF) from None
         raise ParseError(ErrorCode.MALFORMED_FILE) from None
     except _LIBRARY_ERRORS:
         raise ParseError(ErrorCode.MALFORMED_FILE) from None
+    finally:
+        _decode_left.reset(budget)
 
 
 def _group(words: list[_Box], tolerance: float) -> list[list[_Box]]:

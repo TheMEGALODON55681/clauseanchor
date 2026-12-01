@@ -3,25 +3,37 @@ from __future__ import annotations
 import base64
 import binascii
 import hashlib
+import importlib.util
 import io
 import logging
 import random
+import struct
 import time
 import zipfile
 import zlib
 from collections.abc import Callable
 
+import pdfminer
 import pdfplumber
 import pytest
+from pdfminer import pdftypes
+from pdfminer.lzw import lzwdecode
 from pdfminer.pdfpage import PDFPage
 from pdfminer.pdftypes import PDFStream
 from pdfminer.psparser import LIT
+from pdfminer.runlength import rldecode
 from pdfplumber.page import Page
 
 from app.parsing import pdf as pdf_module
 from app.parsing.assemble import TextAssembler
 from app.parsing.detect import detect_type
-from app.parsing.errors import MAX_PDF_PAGES, ErrorCode, ParseError, WarningCode
+from app.parsing.errors import (
+    MAX_DECODED_BYTES,
+    MAX_PDF_PAGES,
+    ErrorCode,
+    ParseError,
+    WarningCode,
+)
 from app.parsing.model import ParsedDocument, ParseWarning
 from app.parsing.pdf import parse_pdf
 from tests.fixtures.build import PAGE_HEIGHT, PAGE_WIDTH, unmapped_pdf
@@ -684,6 +696,356 @@ def test_other_filters_count_their_stored_length_and_damaged_streams_do_not_rais
     for name in ("FlateDecode", "ASCII85Decode"):
         damaged = PDFStream({"Filter": LIT(name)}, b"not a valid stream")
         assert pdf_module._decoded_length(damaged, 10**9) == 0
+
+
+# parse_pdf: one decode budget for every stream (5-B1)
+
+BOMB_BYTES = 256 * 1024 * 1024  # inflated: far past the budget, about 250 KB once packed
+FONT = b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>"
+PAGES = {
+    1: b"<< /Type /Catalog /Pages 2 0 R >>",
+    2: b"<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+    3: b"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792]"
+    b" /Resources << /Font << /F1 5 0 R >> >> /Contents 4 0 R >>",
+    4: b"<< /Length 44 >>\nstream\nBT /F1 12 Tf 72 720 Td (Budget probe) Tj ET\nendstream",
+    5: FONT,
+}
+
+
+def pdf_stream(data: bytes, entries: bytes = b"") -> bytes:
+    return b"<< /Length %d %s >>\nstream\n%s\nendstream" % (len(data), entries, data)
+
+
+def xref_stream_pdf(
+    objects: dict[int, bytes], packed: dict[int, tuple[int, int]], trailer: bytes = b""
+) -> bytes:
+    """Writes objects behind a cross-reference stream, which can also point into an object
+    stream: packed maps an object number to its object stream and its index there."""
+    out = bytearray(b"%PDF-1.7\n")
+    where: dict[int, int] = {}
+    for number, body in sorted(objects.items()):
+        where[number] = len(out)
+        out += b"%d 0 obj\n%s\nendobj\n" % (number, body)
+    xref = max(*objects, *packed) + 1
+    where[xref] = len(out)
+    rows = b"".join(
+        struct.pack(">BIH", 2, *packed[n])
+        if n in packed
+        else struct.pack(">BIH", 1, where[n], 0)
+        if n in where
+        else struct.pack(">BIH", 0, 0, 65535)
+        for n in range(xref + 1)
+    )
+    entries = b"/Type /XRef /Size %d /W [1 4 2] /Root 1 0 R %s" % (xref + 1, trailer)
+    out += b"%d 0 obj\n%s\nendobj\n" % (xref, pdf_stream(rows, entries))
+    out += b"startxref\n%d\n%%%%EOF\n" % where[xref]
+    return bytes(out)
+
+
+@pytest.fixture(scope="module")
+def bomb() -> bytes:
+    """An object stream that holds objects 2 and 3 of PAGES, then BOMB_BYTES spaces, as the
+    Flate stream object 6. Each case below reads it as something else."""
+    head = b"2 0 3 %d " % (len(PAGES[2]) + 1)
+    deflater = zlib.compressobj(9)
+    chunk = b" " * (1 << 20)
+    data = deflater.compress(head + PAGES[2] + b" " + PAGES[3] + b" ")
+    data += b"".join(deflater.compress(chunk) for _ in range(BOMB_BYTES // len(chunk)))
+    data += deflater.flush()
+    return pdf_stream(
+        data, b"/Type /ObjStm /N 2 /First %d /Filter /FlateDecode /Length1 100" % len(head)
+    )
+
+
+def bomb_pdf(kind: str, bomb: bytes) -> bytes:
+    """The files B, C and D of the 5-0 probe, and a document whose metadata is the bomb."""
+    if kind == "object_stream":  # the page tree lives in the bomb
+        objects = {n: PAGES[n] for n in (1, 4, 5)} | {6: bomb}
+        return xref_stream_pdf(objects, {2: (6, 0), 3: (6, 1)})
+    if kind == "info":  # pdfplumber drops any error it meets while reading the metadata
+        return xref_stream_pdf(PAGES | {6: bomb}, {7: (6, 0)}, b"/Info << /Title 7 0 R >>")
+    font = {
+        "to_unicode": FONT[:-2] + b"/ToUnicode 6 0 R >>",
+        "font_file": b"<< /Type /Font /Subtype /Type1 /BaseFont /Probe /FontDescriptor 7 0 R >>",
+    }[kind]
+    descriptor = (
+        b"<< /Type /FontDescriptor /FontName /Probe /Flags 32 /FontBBox [0 0 1000 1000]"
+        b" /ItalicAngle 0 /Ascent 800 /Descent -200 /CapHeight 700 /StemV 80 /FontFile 6 0 R >>"
+    )
+    return xref_stream_pdf(PAGES | {5: font, 6: bomb, 7: descriptor}, {})
+
+
+@pytest.fixture
+def spent(monkeypatch: pytest.MonkeyPatch) -> list[int]:
+    """Every size taken from the decode budget, in order."""
+    sizes: list[int] = []
+    real = pdf_module._spend
+
+    def record(size: int) -> None:
+        sizes.append(size)
+        real(size)
+
+    monkeypatch.setattr(pdf_module, "_spend", record)
+    return sizes
+
+
+def refused_at_the_budget(data: bytes, spent: list[int]) -> int:
+    """Parses data, checks it is refused at the first size that took the total past the decode
+    budget, with nothing spent after it, and returns that size."""
+    with pytest.raises(ParseError) as exc:
+        parse_pdf(data)
+    assert exc.value.code == ErrorCode.TOO_MUCH_TEXT
+    assert sum(spent[:-1]) <= MAX_DECODED_BYTES < sum(spent)
+    assert pdf_module._decode_left.get() is None  # the budget ends with the file
+    return spent[-1]
+
+
+@pytest.mark.parametrize("kind", ["object_stream", "to_unicode", "font_file", "info"])
+def test_a_stream_outside_page_content_stops_at_the_decode_budget(
+    kind: str, bomb: bytes, spent: list[int]
+) -> None:
+    assert refused_at_the_budget(bomb_pdf(kind, bomb), spent) <= CHUNK
+
+
+def lzw_pack(pick: Callable[[int, bool], int], count: int) -> bytes:
+    """Packs count LZW codes, each at the width pdfminer reads it. pick gets the table length
+    and whether a clear code came last, and gives the next code."""
+    bits = []
+    width, length, cleared = 9, 258, True
+    for _ in range(count):
+        code = pick(length, cleared)
+        bits.append(format(code, f"0{width}b"))
+        if code == 256:
+            width, length, cleared = 9, 258, True
+        elif code != 257:
+            if not cleared:
+                length += 1
+                width = {511: 10, 1023: 11, 2047: 12}.get(length, width)
+            cleared = False
+    joined = "".join(bits)
+    joined += "0" * (-len(joined) % 8)
+    return int(joined, 2).to_bytes(len(joined) // 8, "big")
+
+
+def lzw_codes(*codes: int) -> bytes:
+    found = iter(codes)
+    return lzw_pack(lambda length, cleared: next(found), len(codes))
+
+
+# A clear code, a space, then every entry made from the one before (each a space longer), then
+# the longest entry, 3,839 spaces, repeated until the output is about 30 MB.
+LZW_BOMB = lzw_codes(256, 32, *range(258, 4096), *[4095] * 6000)
+PADDED_ROWS = (b"\x04" + bytes(1000)) * 2100  # PNG Paeth rows: 2.1 MB that pack to a few KB
+A85_BOMB = b"z" * (MAX_DECODED_BYTES // 16 + 1)  # each z is four zero bytes
+
+
+@pytest.mark.parametrize(
+    ("entries", "data", "last"),
+    [
+        (b"/Filter /LZWDecode", LZW_BOMB, 3839),
+        (b"/Filter /RunLengthDecode", b"\x81 " * 250_000, 128),
+        (b"/Filter /ASCII85Decode", A85_BOMB, 16 * len(A85_BOMB)),
+        (
+            b"/Filter /FlateDecode /DecodeParms << /Predictor 12 /Columns 1000 >>",
+            zlib.compress(PADDED_ROWS, 9),
+            16 * (len(PADDED_ROWS) + 1000),
+        ),
+        (
+            b"/Filter /FlateDecode /DecodeParms << /Predictor 12 /Columns 1000000000 >>",
+            zlib.compress(b"\x00 "),
+            16 * (2 + 10**9),
+        ),
+    ],
+    ids=["lzw", "runlength", "ascii85", "png_predictor", "png_columns"],
+)
+def test_each_decoder_stops_at_the_decode_budget(
+    entries: bytes,
+    data: bytes,
+    last: int,
+    spent: list[int],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    def refuse(*args: object) -> None:
+        pytest.fail("the predictor ran")
+
+    monkeypatch.setattr(pdf_module, "apply_png_predictor", refuse)
+    pdf = xref_stream_pdf(PAGES | {4: pdf_stream(data, entries)}, {})
+    assert refused_at_the_budget(pdf, spent) <= last
+
+
+def pdfminer_flate(data: bytes) -> bytes:
+    """pdfminer's Flate step: zlib.decompress, then its byte at a time fallback, then nothing."""
+    try:
+        return zlib.decompress(data)
+    except zlib.error:
+        try:
+            return pdftypes.decompress_corrupted(data)
+        except zlib.error:
+            return b""
+
+
+PACKED = zlib.compress(bytes(range(256)) * 400, 9)  # 102,400 bytes, more than one chunk
+
+
+@pytest.mark.parametrize(
+    "data",
+    [
+        PACKED,
+        PACKED + b"\n",
+        PACKED[: len(PACKED) // 2],
+        PACKED[:-1],
+        PACKED[:-4],
+        PACKED[:-1] + b"\x00",
+        PACKED[:-1] + b"\x00\n",
+        PACKED[:-1] + b"\x00\r\n",
+        PACKED[:-1] + b"\x00\r\n\n",
+        PACKED[:20] + b"\xff" * 8 + PACKED[28:],
+        b"",
+        b"x",
+        b"xy",
+        b"not flate at all",
+    ],
+)
+def test_a_flate_stream_decodes_as_pdfminer_decodes_it_without_its_fallback(
+    data: bytes, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    expected = pdfminer_flate(data)
+
+    def refuse(data: bytes) -> bytes:
+        pytest.fail("pdfminer's quadratic fallback ran")
+
+    monkeypatch.setattr(pdftypes, "decompress_corrupted", refuse)
+    assert PDFStream({"Filter": LIT("FlateDecode")}, data).get_data() == expected
+
+
+def random_lzw(seed: int) -> bytes:
+    rng = random.Random(seed)
+    first = True
+
+    def pick(length: int, cleared: bool) -> int:
+        nonlocal first
+        roll = rng.random()
+        if first or roll < 0.002:
+            first = False
+            return 256
+        if roll < 0.004:
+            return 257
+        if cleared or roll < 0.4:
+            return rng.randrange(256)
+        return rng.randrange(258, min(length, 4095) + 1)
+
+    return lzw_pack(pick, 5000)
+
+
+@pytest.mark.parametrize(
+    "data",
+    [
+        b"\x80\x0b\x60\x50\x22\x0c\x0c\x85\x01",  # the example in the PDF reference
+        lzw_codes(256, 65, *[66] * 5000),  # fills the table, then reads on at 12 bits
+        lzw_codes(256, 65, 300, 66),  # a code past the table ends the data
+        lzw_codes(256, 257, 65, 256, 66),
+        *[random_lzw(seed) for seed in range(10)],
+    ],
+)
+def test_lzw_decodes_as_pdfminer_decodes_it(data: bytes) -> None:
+    assert pdf_module._lzw(data) == lzwdecode(data)
+
+
+def random_runs(seed: int) -> bytes:
+    rng = random.Random(seed)
+    lengths = [rng.choice([n for n in range(256) if n != 128]) for _ in range(300)]
+    return b"".join(
+        bytes([n]) + rng.randbytes(n + 1 if n < 128 else 1) for n in lengths
+    ) + rng.choice([b"", b"\x80", b"\x80junk"])
+
+
+@pytest.mark.parametrize("seed", range(10))
+def test_runlength_decodes_as_pdfminer_decodes_it(seed: int) -> None:
+    data = random_runs(seed)
+    assert pdf_module._runlength(data) == rldecode(data)
+
+
+def test_a_run_cut_short_keeps_what_is_there() -> None:
+    assert pdf_module._runlength(b"\x05ab") == b"ab"
+
+
+def pdfminer_decode(stream: PDFStream) -> bytes:
+    """What the pinned pdfminer's own PDFStream.decode makes of a copy of stream, from a fresh
+    load of its module, since the parser replaces the method."""
+    spec = importlib.util.find_spec("pdfminer.pdftypes")
+    assert spec and spec.loader
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    copy = PDFStream(dict(stream.attrs), stream.rawdata or b"", stream.decipher)
+    copy.set_objid(7, 0)
+    module.PDFStream.decode(copy)
+    return copy.data or b""
+
+
+TEXT = b"BT /F1 12 Tf 72 720 Td (Decode check) Tj ET " * 50
+PNG_ROWS = b"".join(bytes([kind, kind, 3 * kind, 7, 200]) for kind in range(5)) * 20
+
+
+def xor(objid: int, genno: int, data: bytes, attrs: object) -> bytes:
+    return bytes(byte ^ 0x5A for byte in data)
+
+
+@pytest.mark.parametrize(
+    ("attrs", "raw", "decipher"),
+    [
+        ({}, TEXT, None),
+        ({"Filter": LIT("FlateDecode")}, zlib.compress(TEXT), None),
+        ({"Filter": LIT("FlateDecode")}, xor(7, 0, zlib.compress(TEXT), None), xor),
+        ({"Filter": [LIT("ASCII85Decode"), LIT("FlateDecode")]}, a85(zlib.compress(TEXT)), None),
+        ({"Filter": LIT("ASCIIHexDecode")}, binascii.hexlify(TEXT) + b">", None),
+        ({"Filter": LIT("LZWDecode")}, random_lzw(99), None),
+        ({"Filter": LIT("RunLengthDecode")}, random_runs(99), None),
+        (
+            {"Filter": LIT("FlateDecode"), "DecodeParms": {"Predictor": 12, "Columns": 4}},
+            zlib.compress(PNG_ROWS),
+            None,
+        ),
+        (
+            {"Filter": LIT("FlateDecode"), "DecodeParms": {"Predictor": 2, "Columns": 4}},
+            zlib.compress(bytes(range(200))),
+            None,
+        ),
+        ({"Filter": LIT("DCTDecode")}, b"\xff\xd8 stored as is", None),
+    ],
+    ids=[
+        "plain",
+        "flate",
+        "deciphered",
+        "a85_flate",
+        "hex",
+        "lzw",
+        "runlength",
+        "png",
+        "tiff",
+        "dct",
+    ],
+)
+def test_a_stream_decodes_as_the_pinned_pdfminer_decodes_it(
+    attrs: dict[str, object], raw: bytes, decipher: Callable[..., bytes] | None
+) -> None:
+    stream = PDFStream(dict(attrs), raw, decipher)
+    stream.set_objid(7, 0)
+    expected = pdfminer_decode(stream)  # before get_data, which drops the stored bytes
+    assert stream.get_data() == expected
+
+
+def test_a_fax_image_stays_as_stored() -> None:
+    # pdfminer's fax decoder took 128 s to make 20 MB of rows from these 200 bytes
+    params = {"K": -1, "Columns": 100_000}
+    stream = PDFStream({"Filter": LIT("CCITTFaxDecode"), "DecodeParms": params}, b"\xff" * 200)
+    assert stream.get_data() == b"\xff" * 200
+
+
+def test_the_decoder_stands_in_for_the_one_in_the_pinned_pdfminer() -> None:
+    # _decode follows PDFStream.decode of this version. Compare the two again before moving it.
+    assert pdfminer.__version__ == "20260107"
+    assert PDFStream.decode is pdf_module._decode
+    assert "decode" in PDFStream.get_data.__code__.co_names
 
 
 # parse_pdf: errors (A1)

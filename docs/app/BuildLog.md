@@ -5545,3 +5545,171 @@ Line ends: `test_documents_api.py` and `Development.md` stay LF, `Phases.md` and
 ### Next action
 
 Aryan commits and pushes. Then 5-B starts from `.handoff/5-B_pdf_bomb_prompt.md`.
+
+## 2026-12-01: Part 5-B1, one decode budget for every stream pdfminer decodes
+
+Part 5-B1 of `.handoff/5-B_pdf_bomb_prompt.md`. The tree was clean at `32fbb6c`, with 5-A in the log. Baselines before any change, from the 5-A review entry: backend 1828 passed and 27 skipped on Windows, 1803 passed and 34 skipped on Linux, frontend 179 passed. This part changes no frontend file.
+
+### Phase-start decisions
+
+Aryan's answers of 1 December to the phase-start review change the brief in four places:
+
+1. 5-B2 counts content operators that run again from a stream already run once (a form drawn again, or content shared by pages), and `Do` calls. A cap on total operators, sized from the densest real page times 100 pages, backs both up. Total operators alone would not do.
+2. LZW, RunLength and pdfminer's quadratic Flate fallback join 5-B1's budget, and a bounded linear version replaces the fallback. All three join the bomb table and the 5-B5 test.
+3. 5-B3 caps the size of each DOCX XML part (`TOO_MUCH_TEXT`) in the archive pass that already sums sizes, at about 8 times the real maximum, because python-docx builds the whole tree before the reader counts any text.
+4. 5-B5 tests assert the code and where each budget stopped (bytes, operators), with a 30 s hang guard and the Linux peak. The 2 s and 3 s ceilings come from runs through the parse child and go in the log, not into pytest.
+
+Aryan also kept a task for 5-B4: run every real file in `data/` through the parse child in WSL, and record each `VmPeak` as a share of the 1,536 MiB cap, numbers only.
+
+The review measured the 33 real files (26 PDF, 7 DOCX) on Windows with pdfminer 20260107. The most operators in one file was 345,152 (a 33-page CUAD file, 6.23 s), the most operators run again 1,032, the most `Do` calls 133 and the densest page 12,304 operators. The largest DOCX XML part was 480,457 bytes, and the most elements in one `document.xml` 13,258. Its count of decoded bytes, 3,212,237, came from a different counter. This part counted with the one it ships (below).
+
+### Design: a pre-scan or one choke point
+
+The brief asked for a choice before any code. A pre-scan would measure every Flate stream the document can make pdfminer decode before pdfminer resolves any object. It misses the cross-reference stream, which pdfminer decodes inside `pdfplumber.open`, before our code runs. It would also have to follow pdfminer's object resolution (a type 2 cross-reference entry to its object stream, a font to its ToUnicode and FontFile entries) and keep in step with it. One choke point at `PDFStream.decode` sees every decode pdfminer makes, in any order, and only that one method has to stay in step.
+
+5-B1 uses the choke point. At import, `pdf.py` replaces `PDFStream.decode` of the pinned pdfminer.six 20260107 with `_decode`. That function keeps the same filter loop, decipher step and predictors, and puts every stage under a budget that `_read` sets for each file in a `ContextVar`. One test fails if the pdfminer version moves, if `get_data` stops calling `decode`, or if the method is not ours. Another compares `_decode` on ten streams with pdfminer's own method, loaded fresh from its module.
+
+### Files changed
+
+- `backend/app/parsing/errors.py`: `MAX_DECODED_BYTES`, 24 MiB.
+- `backend/app/parsing/pdf.py`: `_spend`, `_inflate`, `_lzw`, `_runlength`, `_predict` and `_decode`. `_read` sets the budget for each file and resets it after, passes on a budget error that pdfplumber wraps, checks for a spent budget once the file is read, and closes pdfplumber only on success.
+- `backend/tests/test_pdf.py`: 60 new tests.
+- `docs/app/ParserContract.md` (sections 9, 11 and 12.4), `docs/app/API.md` (section 9), `docs/app/Architecture.md` (a new row), `docs/app/SystemAudit.md` (section 2.3), `docs/app/Phases.md` (5-B), `README.md` and `docs/app/ReadmeClaims.md` (test and line counts), this entry.
+
+### How the budget counts
+
+- Flate, LZW and RunLength spend what they make as it comes out: a 64 KiB chunk, an LZW entry or a run. A decode stops at the first spend that takes the total past 24 MiB.
+- A stage written in pure Python (LZW, RunLength, ASCII85, the TIFF and PNG predictors) first pays 16 budget bytes for each byte it reads. The PNG predictor also pays for its `Columns`, since it builds a list of that length before it reads anything.
+- ASCIIHex runs at C speed and only shrinks, so it costs nothing. Neither does a stream with no filter.
+- A CCITT fax stream stays as stored, as pdfminer already leaves DCT, JBIG2 and JPX. The parser never reads an image.
+- `_inflate` gives what pdfminer gives, fallback included, in one pass. pdfminer tries `zlib.decompress` and, after any error, feeds zlib one byte at a time. That keeps the output of a stream cut short and of one whose error lies in its last three bytes, and gives nothing for an error before them. `_inflate` reads all but the last three bytes in one call and the last three one at a time, so it reaches the same answer without the quadratic loop.
+
+### Measurements behind the limits
+
+Real files, through `parse_document` with the shipped counter: 25 of the 26 PDFs use Flate. None uses LZW, RunLength, CCITT or the Flate fallback. The most any file spends is 3,206,448 bytes, so 24 MiB is 7.85 times the real maximum. Predictors read at most 1,572 bytes in one file, all through the PNG predictor.
+
+The cost multiple, from each pure Python stage on its worst input, on Windows with the laptop about 30 percent busy. At 16 budget bytes a byte, a stage reads 1.5 MiB at most:
+
+| Stage, worst input | Seconds per MiB read | At most |
+|---|---|---|
+| LZW, clear codes | 0.49 | 0.73 s |
+| PNG predictor, Paeth rows | 0.34 | 0.51 s |
+| LZW, one-byte codes at 12 bits | 0.21 | 0.32 s |
+| ASCII85, five-character groups | 0.15 | 0.23 s |
+| RunLength, one-byte runs | 0.12 | 0.19 s |
+| TIFF predictor | 0.12 | 0.18 s |
+| ASCII85, `z` | 0.11 | 0.17 s |
+
+pdfminer's own decoders, measured first. The laptop was then about 94 percent busy with other programs, so these times run long:
+
+- LZW: 225 KB of clear codes took 10.03 s and gave no output. 41,791 one-byte codes after one clear took 6.11 s, and the time grows with the square of the count (11,791 codes 0.42 s, 21,791 codes 1.39 s). The decoder copies its whole table into a debug call at every code, and its table never stops growing.
+- CCITT fax, 200 bytes of `0xFF`: 14.39 s at 10,000 columns, and 128.34 s at 100,000 for 20 MB of rows.
+- The Flate fallback: the first half of a Flate stream of 4 MB of spaces, 1,950 bytes, took 1.21 s to give 2 MB.
+- The PNG predictor on Paeth rows: 1.00 s a MiB.
+
+### The bomb table on Linux
+
+Each file went through the real parse child (`CappedProcess`, the 1,536 MiB cap, the 120 s kill) in WSL2, Ubuntu 24.04, as root in a copy. "Before" is `32fbb6c`, "now" the working tree. Files 00 to H come from `.handoff/probes/make_bombs.py`, and P to Y from this part's builder, which uses the tests' own helpers. RSS is the child's peak resident memory, one harness process per file.
+
+| File | Size | Before | Now |
+|---|---|---|---|
+| 00 control | 618 B | parsed, 0.16 s, 45 MiB | parsed, 0.19 s, 44 MiB |
+| A. content Flate bomb, 8 GiB | 8,349,584 B | `TOO_MUCH_TEXT`, 0.29 s, 75 MiB | `TOO_MUCH_TEXT`, 0.33 s, 76 MiB |
+| B. object stream bomb, 2 GiB | 2,087,923 B | `PARSE_MEMORY_LIMIT`, 2.94 s, 1,373 MiB | `TOO_MUCH_TEXT`, 0.23 s, 78 MiB |
+| C. ToUnicode bomb, 2 GiB | 2,088,004 B | `PARSE_MEMORY_LIMIT`, 1.56 s, 1,373 MiB | `TOO_MUCH_TEXT`, 0.23 s, 78 MiB |
+| D. font program bomb, 2 GiB | 2,088,240 B | `PARSE_MEMORY_LIMIT`, 1.29 s, 1,373 MiB | `TOO_MUCH_TEXT`, 0.24 s, 78 MiB |
+| H. form that draws itself | 821 B | parsed, 0.16 s, 44 MiB | parsed, 0.15 s, 44 MiB |
+| P. LZW bomb, 30 MB | 14,957 B | `NO_TEXT_FOUND`, 0.52 s, 101 MiB | `TOO_MUCH_TEXT`, 0.18 s, 75 MiB |
+| Q. RunLength bomb, 32 MB | 500,556 B | `NO_TEXT_FOUND`, 0.57 s, 320 MiB | `TOO_MUCH_TEXT`, 0.22 s, 62 MiB |
+| R. Flate stream cut in half | 2,498 B | `NO_TEXT_FOUND`, 0.25 s, 49 MiB | `NO_TEXT_FOUND`, 0.16 s, 48 MiB |
+| S. CCITT fax, 200 bytes | 789 B | `NO_TEXT_FOUND`, 8.50 s, 49 MiB | `NO_TEXT_FOUND`, 0.16 s, 44 MiB |
+| T. LZW clear codes, 1 MiB | 1,049,052 B | `NO_TEXT_FOUND`, 13.55 s, 126 MiB | `NO_TEXT_FOUND`, 0.61 s, 47 MiB |
+| U. 80,000 one-byte LZW codes | 120,202 B | `NO_TEXT_FOUND`, 8.41 s, 52 MiB | `NO_TEXT_FOUND`, 0.24 s, 44 MiB |
+| V. Paeth predictor, 6.3 MB, as a ToUnicode map | 13,979 B | parsed, 5.03 s, 106 MiB | `TOO_MUCH_TEXT`, 0.18 s, 56 MiB |
+| W. PNG predictor, a billion columns | 725 B | `PARSE_MEMORY_LIMIT`, 0.73 s, 997 MiB | `TOO_MUCH_TEXT`, 0.18 s, 44 MiB |
+| X. ASCII85, 9 MB of `z`, as a ToUnicode map | 9,000,673 B | parsed, 21.39 s, 850 MiB | `TOO_MUCH_TEXT`, 0.20 s, 70 MiB |
+| Y. 90,000 pages | 9,698,343 B | `TOO_MANY_PAGES`, 7.82 s, 292 MiB | `TOO_MANY_PAGES`, 0.81 s, 73 MiB |
+
+The brief's green line holds: B, C and D stop with `TOO_MUCH_TEXT` in under 2 s, at under 300 MiB, and A refuses as before. `VmPeak`, which `RLIMIT_AS` caps, ran 15 to 29 MiB above RSS in every row. The most it reached now was 95 MiB, against 1,389 MiB before.
+
+### Findings during the part
+
+The brief named three decoders. Measuring them found five more holes, all closed here:
+
+1. pdfminer's fax decoder ran 8.50 s on Linux over a 789-byte file, and 128 s over 200 bytes at 100,000 columns on the busy laptop. Fax data now stays as stored. A real file has no use for a fax filter outside an image, and none of the 33 decodes one.
+2. pdfminer's LZW decoder rebuilds its table at every clear code, copies the table into a debug call at every code and never stops adding entries. `_lzw` gives the same output, keeps 4,096 entries (no 12-bit code reaches past them) and starts each table from one prebuilt list.
+3. A predictor or ASCII85 stage reads at Python speed what Flate made, so a byte count alone would let it work through up to 24 MiB. File V took 5.03 s over 6.3 MB before 5-B1, and a PNG predictor with a billion `Columns` reached the memory cap on 725 bytes (file W). That is why such a stage pays before it runs.
+4. pdfplumber drops any error it meets while reading the document's metadata. A bomb reached only through `/Info` therefore raised nothing: without the final check in `_read`, that case parsed as the page text after spending the budget. The check refuses it.
+5. pdfplumber's `close()` builds every page, even when the reader is leaving on an error. A file refused at page 101 paid for all its other pages. A 13 MB probe of 120,000 pages took 22.25 s on Windows, and 2.08 s once `_read` closed only on success. The stream is ours, so nothing else needed closing.
+
+Two more, not fixed:
+
+- On the old code, the metadata case gave `NO_TEXT_FOUND`. pdfplumber resolves metadata by rewriting the dictionaries it reaches, and this probe's metadata reached the page tree. With the budget, that stream never resolves. Only a file whose metadata points into its own page tree meets this pdfplumber behaviour.
+- pdfminer's RunLength decoder raises `RuntimeError` or `StopIteration` on a run cut short by the end of the data, and the catch tuple in `pdf.py` names neither. `_runlength` keeps what is there instead.
+
+### Red and green
+
+Red first: the four tests for streams outside the page content ran against the old code on Windows. B, C and D at 256 MiB failed in 0.37 to 3.08 s: none gave `TOO_MUCH_TEXT`, and the font program parsed without error. The metadata case gave `NO_TEXT_FOUND` (the first item of the list above). Green: each stops with `TOO_MUCH_TEXT` in 0.15 to 0.16 s.
+
+The 60 new tests:
+
+- Streams outside the page content: object stream, ToUnicode map, font program and metadata, each 256 MiB once inflated. The bomb is built once per run (about 1.5 s).
+- One per decoder bomb: LZW, RunLength, ASCII85, a Paeth predictor and a billion columns. The predictor must never run.
+- Each of these asserts `TOO_MUCH_TEXT` and that the budget ends with the file. It also asserts that nothing was spent after the first size that crossed the budget, and how large that size was.
+- Fourteen damaged Flate streams decode as pdfminer decodes them, with pdfminer's fallback made to fail if it runs. Fourteen LZW and ten RunLength streams, ten of each random from a seed, decode as pdfminer's own functions decode them. A run cut short keeps what is there.
+- Ten streams decode as the pinned pdfminer's own `decode` makes them: no filter, Flate, deciphered Flate, ASCII85 then Flate, ASCIIHex, LZW, RunLength, the PNG and TIFF predictors, and DCT.
+- A fax stream stays as stored, and the pin test closes the list.
+
+### Real files
+
+All 33 files in `data/cuad_smoke/`, `data/docx_smoke/` and `data/indian/` went through `parse_document` before any change and again after it, on Windows. The SHA-256 of each `to_json` output matches for 33 of 33. Only hashes and counts were written, to a scratch folder outside the repo.
+
+`parser_version` stays 1.4.0. All 33 real files give the same output. The parser now refuses more hostile files and leaves a stream with a fax filter undecoded. A version bump would change every real file's hash, which the brief forbids.
+
+### Tests
+
+| Run | Result |
+|---|---|
+| Windows | 1888 passed and 27 skipped in 137.92 s |
+| Linux, WSL2, a fresh copy and venv | 1863 passed and 34 skipped in 46.95 s |
+| `ruff format --check`, `ruff check` | clean |
+
+The 60 new tests account for both rises, from 1828 and 1803.
+
+### Over-engineering review
+
+Lean already. Every new decoder replaces a pdfminer function that is quadratic, unbounded or both, and `zlib.decompressobj` with `max_length` is the standard library's own bounded path. One overlap was kept: A11's content pre-scan (`_decoded_length`, `_content_streams`, `_check_budget`) now covers ground the decode budget also covers. The brief says to remove nothing from the existing budget tests, and the pre-scan refuses a content bomb before any page is laid out, at a tighter 8 MiB. Folding it in would save about 75 lines and 7 tests.
+
+### Copy
+
+Copy passes over this entry, the 5-B section of `Phases.md` and the new rows in `SystemAudit.md`, `Architecture.md` and `ParserContract.md`, in this order: copywriting, copy-editing, stop-slop. They made eight passive sentences active and split two long ones. They narrowed four claims to what the numbers show: the audit's memory bound, the real-file claim, the size of the 120,000-page probe and what the predictor finding covers. They also renamed one audit row to drop an adverb and turned one fragment into a plain statement.
+
+### Checks
+
+| Check | Result |
+|---|---|
+| Attribution scrub (Rules section 1, as written) | no output |
+| Tool-name grep, both forms | no output |
+| Dash scan, U+2013 and U+2014, with a control file | control found, 0 hits in the changed files |
+
+Line ends: each edit kept its file's ending. `pdf.py` and `errors.py` are LF. The test file, `README.md`, `Phases.md`, `ParserContract.md`, `API.md`, `Architecture.md`, `ReadmeClaims.md` and this log are CRLF, and `SystemAudit.md` is LF.
+
+### Processes
+
+- Servers 0, browsers 0. The distro started once, for the Linux suite and the bomb table, and stopped through `wsl --terminate Ubuntu-24.04`. `wsl --list --verbose` showed it `Stopped`.
+- On Windows, about 30 short Python processes ran, each in the foreground until it exited: the real-file runs before and after, the decoder probes, the stage timings, the page-tree timings and the `pytest` runs. Every scratch script lived in the session's scratch folder, never the repo.
+- Git was read-only: `status`, `diff`, `log`, `ls-files`, `show` and `archive` (the copy of `32fbb6c` for the Linux "before" column).
+
+### Not verified
+
+- The time pdfminer spends parsing what a stream decodes to, inside the budget. pdfminer parses a ToUnicode map or an object stream of close to 24 MiB of dense tokens in full, and nobody has timed one. That is the first thing the phase-end Attacker should build.
+- A real LZW, RunLength, ASCII85 or fax stream. None of the 33 files has one, so the tests check those paths against pdfminer's own code on synthetic streams only.
+- The 33-page contract's time on an idle laptop. Its hash is unchanged, but the before and after runs both shared the CPU with other programs.
+
+### Suggested commit
+
+`fix(parser): put every stream a PDF decodes under one budget`, body `Every stream pdfminer decodes now spends from a 24 MiB budget.`
+
+### Next action
+
+Aryan commits and pushes. Then 5-B2, a work budget for interpretation.
