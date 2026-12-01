@@ -5495,3 +5495,53 @@ One commit for 5-A5 and these fixes: `test(backend): keep the 27 November probe 
 ### Next action
 
 Aryan runs `coderabbit auth login` and the CodeRabbit review of `6ff0011` again, then commits and pushes. The push runs `test.yml` on the new tests. Then 5-B.
+
+### CodeRabbit, second run (1 December 2026)
+
+Aryan committed and pushed 5-A5 as `f5e7dd9` and ran `coderabbit auth login`. `auth status --agent` answered `authenticated: true`. One run of `coderabbit review --agent --base-commit 6ff0011` (CLI 0.7.6) then reviewed the 37 files from `6ff0011` to `f5e7dd9`. It completed with five findings, one major and four minor. Each outcome below comes from reading the code before any change.
+
+| # | Severity | Where | Finding | Outcome |
+|---|---|---|---|---|
+| 1 | minor | `backend/tests/test_documents_api.py` line 806 | The loop test reads the parse queue's map at once, after the last poll and the session end | Real, fixed. The worker records a job's result in the store, then drops the job from `_items` in its `finally`. So the poll can see `succeeded` while the item is still in the map. The check now waits for the map to empty, through `wait_until`, which fails after 30 s. |
+| 2 | minor | `docs/app/Development.md` line 140 | The pack command fails on a tracked file that is deleted on disk | Real, fixed. In a scratch repository, GNU tar 1.35 from Git Bash exited 2 with "Cannot stat" on such a file. With `--ignore-failed-read` it warns, exits 0 and packs the rest. |
+| 3 | major | `docs/app/Development.md` line 147 | `rm -rf ~/ca` wipes everything under `~/ca` | Real, fixed with a smaller change than the suggestion. The step wiped the ML venv and any other venv kept beside the copy. It now removes only what the procedure builds, `~/ca/repo` and `~/ca/venv`. A new temporary directory per run, as suggested, would change the paths the rest of the log uses. |
+| 4 | minor | `docs/app/Phases.md` line 768 | The 5-A4 entry still says the first CI run waits for the push | Real, fixed. The entry now names run 46416613332, which passed in 71 s (5-A5 above). |
+| 5 | minor | `docs/ml/README_ML.md` line 16 | The ML setup offers macOS, but the pinned torch has no Intel build | Real, not fixed here. PyPI lists seven macOS wheels for torch 2.9.1, all `macosx_11_0_arm64`. `docs/ml/` is Aryan's and outside the backend track (`Rules.md` section 1), so the line waits for Aryan. |
+
+Red first for finding 1: a scratch pytest plugin slept 1 s after each `ParseQueue._run`, so after `finish_job` and before the worker drops the item. The loop test failed at line 806 with the last round's item still in the map (`stopped_by='gone'`, since the session had ended). With the fix, the same plugin run passed. The other three fixes are to docs, so no test covers them.
+
+Over-engineering review of the fix diff: lean already. Copy passes over the new prose here, in `Phases.md` and in `Development.md`, in this order: copywriting, copy-editing, stop-slop. They made three passive sentences active, split one long sentence, cut two adverbs and replaced one vague noun. No number, path or quoted string changed.
+
+### Tests after the fixes
+
+| Run | Result |
+|---|---|
+| Windows | 1828 passed and 27 skipped in 295.01 s |
+| Linux, WSL2, as root in a fresh copy | 1803 passed and 34 skipped in 41.30 s |
+| `ruff format --check`, `ruff check` | clean |
+
+### Checks after the fixes
+
+| Check | Result |
+|---|---|
+| Attribution scrub (Rules section 1, as written), with `README.md` added | no output |
+| Tool-name grep, both forms | no output |
+| Dash scan, U+2010 to U+2015 and U+2212, with a control string | control found. 0 hits in the added lines |
+
+The counts match 5-A5's, since the fix changes a check and adds no case.
+
+Line ends: `test_documents_api.py` and `Development.md` stay LF, `Phases.md` and this log CRLF.
+
+### Processes
+
+- Servers 0 and browsers 0. The distro started once for the Linux run and stopped through `wsl --terminate Ubuntu-24.04`, and `wsl --list --verbose` showed it `Stopped`.
+- On Windows: the CodeRabbit CLI ran `auth status` once and one review, which exited when it finished. `pytest` ran three times, each until it exited: the loop test with the delay plugin before and after the fix, and the full suite. Git Bash's `tar` ran twice in a scratch repository.
+- Git was read-only: `status`, `diff`, `log`, `ls-files` and `show`. The scratch repository's own `init` and `commit` ran in a temporary folder outside this checkout.
+
+### Suggested commit
+
+`test(backend): wait for the parse queue to empty in the loop test`, body `Fixes from the second phase-end review of 5-A: a race in the loop` / `test's last check, the Linux copy steps and a stale CI line.` Files: `backend/tests/test_documents_api.py`, `docs/app/BuildLog.md`, `docs/app/Development.md` and `docs/app/Phases.md`.
+
+### Next action
+
+Aryan commits and pushes. Then 5-B starts from `.handoff/5-B_pdf_bomb_prompt.md`.

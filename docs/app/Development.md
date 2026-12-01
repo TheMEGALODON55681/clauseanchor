@@ -134,17 +134,17 @@ pytest
 
 Production runs on Linux, where the memory cap is `RLIMIT_AS` and the parse child reports its own peak. After any change to parsing or to the parse child, run the backend suite there too. On Windows, use WSL2 with Ubuntu 24.04, which has Python 3.12.3. Work in a copy inside Linux, so the Windows checkout and its `.venv` stay untouched.
 
-From the repo root in Git Bash, pack the tracked files and any new ones as they are on disk:
+From the repo root in Git Bash, pack the tracked files and any new ones as they are on disk. A tracked file you have deleted but not committed gets a warning and stays out:
 
 ```bash
-git ls-files -z --cached --others --exclude-standard | tar --null -T - -cf "$TEMP/clauseanchor.tar"
+git ls-files -z --cached --others --exclude-standard | tar --ignore-failed-read --null -T - -cf "$TEMP/clauseanchor.tar"
 ```
 
 Then, in `wsl -d Ubuntu-24.04 -u root`, with your Windows user name in the path:
 
 ```bash
 apt-get update && apt-get install -y python3.12-venv
-rm -rf ~/ca && mkdir -p ~/ca/repo
+rm -rf ~/ca/repo ~/ca/venv && mkdir -p ~/ca/repo
 tar -xf "/mnt/c/Users/<you>/AppData/Local/Temp/clauseanchor.tar" -C ~/ca/repo
 python3.12 -m venv ~/ca/venv
 cd ~/ca/repo/backend
@@ -152,7 +152,7 @@ cd ~/ca/repo/backend
 ~/ca/venv/bin/python -m pytest
 ```
 
-The ML suite runs the same way in its own venv. The commands are in `docs/ml/README_ML.md`.
+Each run starts from a fresh copy and a fresh venv and leaves the rest of `~/ca` alone. The ML suite runs the same way in its own venv, and the commands are in `docs/ml/README_ML.md`.
 
 GitHub Actions runs the backend, frontend and ML suites on every push to a branch and on every pull request. `.github/workflows/test.yml` runs them on Ubuntu 24.04 with the install and test commands of this file and `docs/ml/README_ML.md`.
 

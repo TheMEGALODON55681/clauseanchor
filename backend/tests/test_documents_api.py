@@ -803,7 +803,8 @@ def test_rounds_of_session_upload_parse_and_end_leave_nothing_behind(
             rows = [store._db.execute(f"SELECT count(*) FROM {t}").fetchone()[0] for t in TABLES]
         assert rows == [0, 0, 0]
         assert store._documents == {}
-        assert client.app.state.parse_queue._items == {}
+        # The worker drops a job's item just after it records the result the poll saw
+        wait_until(lambda: client.app.state.parse_queue._items == {})
     (threads, handles), (threads_after, handles_after) = held[0], held[-1]
     assert threads_after - threads < LOOP_ROUNDS // 2, held
     assert handles_after - handles < LOOP_ROUNDS // 2, held
