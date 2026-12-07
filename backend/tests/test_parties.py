@@ -640,9 +640,9 @@ def test_the_cap_changes_nothing_in_any_fixture(
 # The version, and the core bridge
 
 
-def test_the_parser_version_is_1_4_0() -> None:
-    assert assemble.PARSER_VERSION == "1.4.0"
-    assert document("Some text").parser_version == "1.4.0"
+def test_the_parser_version_is_2_0_0() -> None:
+    assert assemble.PARSER_VERSION == "2.0.0"
+    assert document("Some text").parser_version == "2.0.0"
 
 
 def test_the_core_bridge_takes_party_nodes_unchanged() -> None:

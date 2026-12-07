@@ -6095,3 +6095,397 @@ Line ends: each edit kept its file's ending. `pdf.py`, `docx.py`, `errors.py` an
 ### Next action
 
 Aryan commits and pushes. Then 5-B4, prove nothing real changed.
+
+## 2026-12-07: Parts 5-B4 and 5-B5, and the Phase 5-B review
+
+Parts 5-B4 and 5-B5 of `.handoff/5-B_pdf_bomb_prompt.md`, then the phase-end reviews over the whole of 5-B, base `32fbb6c`. The tree was at `c1953b9`, with 5-B3 committed and pushed. Baselines: backend 2047 passed and 27 skipped on Windows, 2022 passed and 34 skipped on Linux.
+
+### Decisions applied
+
+Aryan's decisions after 5-B3:
+
+1. The DOCX finding about bytes before the first `<` stays a documented limit.
+2. `MAX_GLYPHS` stays at 1,000,000. A real 100-page contract could reach about 520,000 glyphs, so 600,000 is too close.
+3. `API.md` says that a DOCX zip bomb of XML now ends in `TOO_MUCH_TEXT` where it ended in `ARCHIVE_TOO_LARGE`. The frontend message for that code ("This file is too large or complex to process") fits it, so no frontend file changes.
+4. `parser_version` moves to 1.5.0, with the reason in `ParserContract.md` 2.1.
+
+### 5-B4: nothing real changed
+
+All 33 real files in `data/` (26 PDF, 7 DOCX) went through `parse_document` on `32fbb6c` and on the final tree. With `parser_version` left out, the SHA-256 of `to_json` matches for 33 of 33. No file raised on either side. The table gives the first 16 characters of each hash, then the same file through the real parse child on Linux (WSL2, Ubuntu 24.04), with `VmPeak` as a share of the 1,536 MiB cap.
+
+| File | Folder | Type | Hash | Linux time | `VmPeak` | Share of cap |
+|---|---|---|---|---|---|---|
+| 0 | cuad_smoke | PDF | `69030074d20d7fd0` | 0.73 s | 66 MiB | 4.3% |
+| 1 | cuad_smoke | PDF | `9793b49b1997b0ec` | 2.57 s | 73 MiB | 4.7% |
+| 2 | cuad_smoke | PDF | `90c55e05df0d58a4` | 3.83 s | 76 MiB | 4.9% |
+| 3 | cuad_smoke | PDF | `962a0b339ecc787b` | 3.24 s | 78 MiB | 5.1% |
+| 4 | cuad_smoke | PDF | `711a68bc8655ce50` | 0.76 s | 68 MiB | 4.4% |
+| 5 | docx_smoke | DOCX | `dcdec3a182b1df99` | 0.21 s | 62 MiB | 4.0% |
+| 6 | docx_smoke | DOCX | `43edc6d0f7719c55` | 0.27 s | 67 MiB | 4.4% |
+| 7 | docx_smoke | DOCX | `b2bbabd32504ada8` | 0.25 s | 71 MiB | 4.6% |
+| 8 | indian | DOCX | `28a010e27ba38a85` | 0.19 s | 61 MiB | 4.0% |
+| 9 | indian | PDF | `220a3e33440719ad` | 0.39 s | 67 MiB | 4.4% |
+| 10 | indian | PDF | `6213968e4138a572` | 0.57 s | 72 MiB | 4.7% |
+| 11 | indian | PDF | `83f4332b8915b5ca` | 0.28 s | 66 MiB | 4.3% |
+| 12 | indian | DOCX | `a721f04e550ac7e7` | 0.17 s | 62 MiB | 4.1% |
+| 13 | indian | PDF | `12bae1d774f85e75` | 0.27 s | 65 MiB | 4.3% |
+| 14 | indian | PDF | `7a05143882015da1` | 0.28 s | 71 MiB | 4.6% |
+| 15 | indian | PDF | `ec6085400b7b0736` | 1.88 s | 97 MiB | 6.3% |
+| 16 | indian | PDF | `df13b47c50f24a1e` | 0.20 s | 63 MiB | 4.1% |
+| 17 | indian | PDF | `f0a34c1e6e888a48` | 0.26 s | 63 MiB | 4.1% |
+| 18 | indian | PDF | `5c59d34d66720b44` | 0.34 s | 66 MiB | 4.3% |
+| 19 | indian | PDF | `fbbff39eea163e8f` | 0.35 s | 66 MiB | 4.3% |
+| 20 | indian | PDF | `b3e201376d8dd0f9` | 0.47 s | 67 MiB | 4.3% |
+| 21 | indian | PDF | `a30d8467686ec4d1` | 0.33 s | 63 MiB | 4.1% |
+| 22 | indian | DOCX | `15992a5f5b0c42ed` | 0.21 s | 61 MiB | 4.0% |
+| 23 | indian | PDF | `dcc8dd650fee48f5` | 0.33 s | 67 MiB | 4.4% |
+| 24 | indian | PDF | `653dcd5b3f31ffc2` | 0.26 s | 66 MiB | 4.3% |
+| 25 | indian | DOCX | `1687d41506ac68c9` | 0.15 s | 61 MiB | 4.0% |
+| 26 | indian | PDF | `71322947f29576fa` | 0.28 s | 64 MiB | 4.2% |
+| 27 | indian | PDF | `aeeaedd728c9d229` | 0.37 s | 64 MiB | 4.2% |
+| 28 | indian | PDF | `2ffa14efdb5a8f8c` | 0.48 s | 65 MiB | 4.2% |
+| 29 | indian | PDF | `43883be6df230867` | 0.66 s | 65 MiB | 4.2% |
+| 30 | indian | PDF | `a708e863b9cfa62d` | 0.37 s | 65 MiB | 4.2% |
+| 31 | indian | PDF | `e8c239f81150d741` | 0.43 s | 67 MiB | 4.4% |
+| 32 | indian | PDF | `911832a6a1febe1a` | 0.50 s | 69 MiB | 4.5% |
+
+`VmPeak` runs from 61 to 97 MiB, at most 6.3% of the cap. The slowest file took 3.83 s on Linux and 7.89 s in one process on Windows.
+
+The most any real file reaches, beside each limit:
+
+| Count | Real maximum | Limit | Multiple |
+|---|---|---|---|
+| File bytes | 3,022,460 | the 10 MiB upload limit | 3.47 |
+| Bytes a PDF decodes | 3,206,448 | 24 MiB | 7.85 |
+| Operators | 345,152 | 1,230,400 | 3.56 |
+| Operators on one page | 12,304 | 49,216 | 4.00 |
+| Operators run again | 1,032 | 25,000 | 24.22 |
+| `Do` operators | 133 | 2,000 | 15.04 |
+| Priced work, ns | 652,382,092 | 2,500,000,000 | 3.83 |
+| Glyphs | 172,994 | 1,000,000 | 5.78 |
+| Glyphs on one page | 6,739 | 100,000 | 14.84 |
+| Drawn characters that are not whitespace | 148,024 | 500,000 | 3.38 |
+| Code points of `source_text` | 174,855 | 500,000 | 2.86 |
+| DOCX bytes unpacked | 920,712 | 100 MiB | 113.89 |
+| DOCX XML bytes | 898,646 | 16 MiB | 18.67 |
+| DOCX members | 37 | 1,000 | 27.03 |
+
+The priced work moved from 633,443,392 ns at 5-B3 to 652,382,092 with the prices the review added, so its multiple is now 3.83.
+
+### The bomb table on Linux
+
+Each file went through the real parse child (`CappedProcess`, the 1,536 MiB cap, the 120 s kill), as root in a new copy. Peak is `VmPeak`. The builders hold synthetic text only.
+
+| File | Size | Before (`32fbb6c`) | Now |
+|---|---|---|---|
+| `00_control.pdf` | 612 B | parsed, 37 characters, 0.14 s, 61 MiB | parsed, 37 characters, 0.15 s, 60 MiB |
+| `A_content_flate_bomb.pdf` | 8,349,584 B | `TOO_MUCH_TEXT`, 0.22 s, 91 MiB | `TOO_MUCH_TEXT`, 0.28 s, 100 MiB |
+| `B_objstm_bomb.pdf` | 2,087,923 B | `PARSE_MEMORY_LIMIT`, 2.95 s, 1,389 MiB | `TOO_MUCH_TEXT`, 0.22 s, 97 MiB |
+| `C_tounicode_bomb.pdf` | 2,088,004 B | `PARSE_MEMORY_LIMIT`, 1.54 s, 1,389 MiB | `TOO_MUCH_TEXT`, 0.24 s, 97 MiB |
+| `DX1_zip_1gib_zeros.docx` | 1,044,825 B | `ARCHIVE_TOO_LARGE`, 0.25 s, 166 MiB | `ARCHIVE_TOO_LARGE`, 0.28 s, 166 MiB |
+| `DX2_zip_1gib_blanks.docx` | 1,044,827 B | `ARCHIVE_TOO_LARGE`, 0.24 s, 166 MiB | `TOO_MUCH_TEXT`, 0.17 s, 79 MiB |
+| `DX3_billion_laughs.docx` | 1,168 B | `MALFORMED_FILE`, 0.13 s, 60 MiB | `MALFORMED_FILE`, 0.15 s, 60 MiB |
+| `DX4_external_entity.docx` | 1,109 B | `MALFORMED_FILE`, 0.14 s, 60 MiB | `MALFORMED_FILE`, 0.15 s, 60 MiB |
+| `DX5_nesting_100k.docx` | 11,793 B | `MALFORMED_FILE`, 0.14 s, 69 MiB | `MALFORMED_FILE`, 0.17 s, 69 MiB |
+| `D_fontfile_bomb.pdf` | 2,088,240 B | `PARSE_MEMORY_LIMIT`, 1.25 s, 1,389 MiB | `TOO_MUCH_TEXT`, 0.23 s, 97 MiB |
+| `E_image_bomb.pdf` | 2,088,148 B | parsed, 37 characters, 0.13 s, 65 MiB | parsed, 37 characters, 0.15 s, 68 MiB |
+| `F_deep_nesting.pdf` | 400,629 B | parsed, 37 characters, 0.77 s, 93 MiB | parsed, 37 characters, 0.87 s, 93 MiB |
+| `G10_pages_of_99999_spaces.pdf` | 4,476 B | `PARSE_MEMORY_LIMIT`, 12.93 s, 1,536 MiB | `NO_TEXT_FOUND`, 15.57 s, 220 MiB |
+| `G11_pages_of_99999_spaces.pdf` | 4,880 B | `PARSE_MEMORY_LIMIT`, 13.07 s, 1,536 MiB | `TOO_MUCH_TEXT`, 15.35 s, 218 MiB |
+| `G_page_tree_cycle.pdf` | 624 B | parsed, 37 characters, 0.14 s, 60 MiB | parsed, 37 characters, 0.15 s, 60 MiB |
+| `H_form_self_loop.pdf` | 815 B | parsed, 37 characters, 0.14 s, 60 MiB | parsed, 37 characters, 0.15 s, 60 MiB |
+| `I_glyph_flood_100_pages.pdf` | 167,546 B | no answer, 45.72 s | `TOO_MUCH_TEXT`, 1.21 s, 85 MiB |
+| `J_101_pages.pdf` | 16,150 B | `TOO_MANY_PAGES`, 0.17 s, 60 MiB | `TOO_MANY_PAGES`, 0.16 s, 60 MiB |
+| `K_lying_count.pdf` | 625 B | parsed, 37 characters, 0.15 s, 60 MiB | parsed, 37 characters, 0.15 s, 60 MiB |
+| `L8_names_once.pdf` | 8,863 B | `NO_TEXT_FOUND`, 19.03 s, 142 MiB | `NO_TEXT_FOUND`, 17.85 s, 148 MiB |
+| `L_huge_annotation.pdf` | 9,437,922 B | parsed, 37 characters, 4.25 s, 87 MiB | parsed, 37 characters, 4.49 s, 96 MiB |
+| `M_huge_xref_size.pdf` | 627 B | parsed, 37 characters, 0.13 s, 60 MiB | parsed, 37 characters, 0.15 s, 60 MiB |
+| `N2000_footnote_rels.docx` | 9,082 B | parsed, 1 characters, 107.88 s, 98 MiB | parsed, 1 characters, 0.26 s, 80 MiB |
+| `N_form_reuse_2000x200.pdf` | 1,773 B | parsed, 400,000 characters, 21.37 s, 1,057 MiB | `TOO_MUCH_TEXT`, 0.67 s, 72 MiB |
+| `N_form_reuse_500x200.pdf` | 1,756 B | parsed, 100,000 characters, 5.57 s, 309 MiB | `TOO_MUCH_TEXT`, 0.72 s, 72 MiB |
+| `O_shared_stream_100p_15000.pdf` | 54,279 B | `PARSE_MEMORY_LIMIT`, 31.91 s, 1,536 MiB | `TOO_MUCH_TEXT`, 1.36 s, 88 MiB |
+| `O_shared_stream_100p_5000.pdf` | 28,886 B | `TOO_MUCH_TEXT`, 27.34 s, 1,186 MiB | `TOO_MUCH_TEXT`, 0.95 s, 70 MiB |
+| `P100000_one_page.pdf` | 844 B | parsed, 100,000 characters, 1.86 s, 274 MiB | parsed, 100,000 characters, 1.71 s, 227 MiB |
+| `P200000_one_page.pdf` | 941 B | parsed, 200,000 characters, 3.56 s, 489 MiB | `TOO_MUCH_TEXT`, 0.65 s, 129 MiB |
+| `P53912_one_page.pdf` | 799 B | parsed, 53,912 characters, 1.09 s, 175 MiB | parsed, 53,912 characters, 0.98 s, 150 MiB |
+| `P_lzw_bomb.pdf` | 14,957 B | `NO_TEXT_FOUND`, 0.80 s, 117 MiB | `TOO_MUCH_TEXT`, 0.17 s, 92 MiB |
+| `Q_runlength_bomb.pdf` | 500,556 B | `NO_TEXT_FOUND`, 0.68 s, 350 MiB | `TOO_MUCH_TEXT`, 0.23 s, 85 MiB |
+| `R_flate_truncated.pdf` | 2,498 B | `NO_TEXT_FOUND`, 0.33 s, 65 MiB | `NO_TEXT_FOUND`, 0.16 s, 64 MiB |
+| `R_replayed_past_the_price.pdf` | 1,604 B | `NO_TEXT_FOUND`, 4.27 s, 70 MiB | `TOO_MUCH_TEXT`, 3.05 s, 67 MiB |
+| `R_replayed_to_the_price.pdf` | 1,604 B | `NO_TEXT_FOUND`, 2.60 s, 70 MiB | `NO_TEXT_FOUND`, 2.85 s, 67 MiB |
+| `S16_runs_16MiB.docx` | 25,486 B | `NO_TEXT_FOUND`, 2.45 s, 434 MiB | `NO_TEXT_FOUND`, 2.59 s, 434 MiB |
+| `S24_headers_4MiB_each.docx` | 155,926 B | `MALFORMED_FILE`, 1.86 s, 1,536 MiB | `TOO_MUCH_TEXT`, 0.18 s, 77 MiB |
+| `S4_runs_under_4MiB.docx` | 7,118 B | `NO_TEXT_FOUND`, 0.63 s, 152 MiB | `NO_TEXT_FOUND`, 0.74 s, 152 MiB |
+| `S8_runs_under_8MiB.docx` | 13,162 B | `NO_TEXT_FOUND`, 1.24 s, 244 MiB | `NO_TEXT_FOUND`, 1.25 s, 245 MiB |
+| `S_ccitt_fax.pdf` | 789 B | `NO_TEXT_FOUND`, 8.37 s, 65 MiB | `NO_TEXT_FOUND`, 0.14 s, 60 MiB |
+| `S_many_runs.docx` | 112,692 B | `TOO_MUCH_TEXT`, 3.34 s, 881 MiB | `TOO_MUCH_TEXT`, 0.15 s, 78 MiB |
+| `T480_plain_480k.pdf` | 46,931 B | parsed, 480,098 characters, 8.59 s, 1,011 MiB | parsed, 480,098 characters, 7.55 s, 88 MiB |
+| `T600_plain_600k.pdf` | 50,350 B | `TOO_MUCH_TEXT`, 11.27 s, 1,246 MiB | `TOO_MUCH_TEXT`, 7.74 s, 89 MiB |
+| `T_lzw_clear_flood.pdf` | 1,049,052 B | `NO_TEXT_FOUND`, 13.49 s, 141 MiB | `NO_TEXT_FOUND`, 0.54 s, 64 MiB |
+| `U_lzw_one_byte_codes.pdf` | 120,202 B | `NO_TEXT_FOUND`, 8.36 s, 69 MiB | `NO_TEXT_FOUND`, 0.17 s, 60 MiB |
+| `V_paeth_predictor.pdf` | 13,979 B | parsed, 12 characters, 4.75 s, 126 MiB | `TOO_MUCH_TEXT`, 0.15 s, 73 MiB |
+| `W_png_columns.pdf` | 725 B | `PARSE_MEMORY_LIMIT`, 0.63 s, 1,012 MiB | `TOO_MUCH_TEXT`, 0.14 s, 60 MiB |
+| `X16_attributes_at_the_cap.docx` | 33,666 B | `NO_TEXT_FOUND`, 1.78 s, 747 MiB | `NO_TEXT_FOUND`, 2.01 s, 747 MiB |
+| `X16_elements_at_the_cap.docx` | 25,534 B | `NO_TEXT_FOUND`, 2.43 s, 433 MiB | `NO_TEXT_FOUND`, 3.05 s, 435 MiB |
+| `X_ascii85_z.pdf` | 9,000,673 B | parsed, 12 characters, 21.82 s, 872 MiB | `TOO_MUCH_TEXT`, 0.20 s, 94 MiB |
+| `Y_90000_pages.pdf` | 9,698,343 B | `TOO_MANY_PAGES`, 7.54 s, 311 MiB | `TOO_MANY_PAGES`, 0.91 s, 99 MiB |
+| `Z10_bfrange_4g.pdf` | 771 B | `PARSE_MEMORY_LIMIT`, 8.28 s, 1,393 MiB | `TOO_MUCH_TEXT`, 0.15 s, 60 MiB |
+| `Z11_colorspaces_form_2000x.pdf` | 179,675 B | `NO_TEXT_FOUND`, 5.50 s, 64 MiB | `TOO_MUCH_TEXT`, 1.23 s, 64 MiB |
+| `Z12_xobject_names_form_2000x.pdf` | 1,389,837 B | `NO_TEXT_FOUND`, 18.67 s, 113 MiB | `TOO_MUCH_TEXT`, 1.67 s, 115 MiB |
+| `Z14a_26_pages_of_48k_n.pdf` | 12,231 B | `NO_TEXT_FOUND`, 3.55 s, 62 MiB | `TOO_MUCH_TEXT`, 4.58 s, 62 MiB |
+| `Z14b_26_pages_of_24k_glyphs.pdf` | 1,597,628 B | `TOO_MUCH_TEXT`, 0.13 s, 63 MiB | `TOO_MUCH_TEXT`, 0.15 s, 64 MiB |
+| `Z15_spaces_form_x2000.pdf` | 996 B | no answer, 10.66 s | `TOO_MUCH_TEXT`, 0.56 s, 127 MiB |
+| `Z17_numbers_form_x2000.pdf` | 1,761 B | killed, 120.11 s | `TOO_MUCH_TEXT`, 0.82 s, 105 MiB |
+| `Z1_long_tj_form_100x.pdf` | 850 B | parsed, 500,000 characters, 10.18 s, 1,135 MiB | `TOO_MUCH_TEXT`, 0.56 s, 126 MiB |
+| `Z1_string_form_x100.pdf` | 962 B | parsed, 500,000 characters, 9.48 s, 1,135 MiB | `TOO_MUCH_TEXT`, 0.56 s, 127 MiB |
+| `Z1b_string_form_x101.pdf` | 962 B | `TOO_MUCH_TEXT`, 9.80 s, 1,145 MiB | `TOO_MUCH_TEXT`, 0.57 s, 128 MiB |
+| `Z1c_one_string_500k.pdf` | 1,231 B | parsed, 500,000 characters, 9.29 s, 1,132 MiB | `TOO_MUCH_TEXT`, 0.56 s, 128 MiB |
+| `Z1d_form_on_100_pages.pdf` | 30,280 B | `TOO_MUCH_TEXT`, 9.57 s, 1,036 MiB | `TOO_MUCH_TEXT`, 6.60 s, 70 MiB |
+| `Z2_empty_form_300000x.pdf` | 4,215 B | `NO_TEXT_FOUND`, 6.12 s, 257 MiB | `TOO_MUCH_TEXT`, 0.18 s, 65 MiB |
+| `Z3_image_300000x.pdf` | 4,260 B | `SCANNED_PDF`, 7.52 s, 659 MiB | `TOO_MUCH_TEXT`, 0.16 s, 65 MiB |
+| `Z4_direct_fonts_form_2000x.pdf` | 61,668 B | `NO_TEXT_FOUND`, 79.66 s, 61 MiB | `TOO_MUCH_TEXT`, 0.98 s, 60 MiB |
+| `Z5_shared_tounicode_1000_fonts.pdf` | 143,929 B | parsed, 37 characters, 54.43 s, 553 MiB | `TOO_MUCH_TEXT`, 0.50 s, 64 MiB |
+| `Z6_dense_tounicode_23mib.pdf` | 4,941,102 B | parsed, 37 characters, 13.68 s, 122 MiB | `TOO_MUCH_TEXT`, 0.26 s, 134 MiB |
+| `Z6b_tounicode_arrays_23mib.pdf` | 24,186 B | `PARSE_MEMORY_LIMIT`, 28.23 s, 1,532 MiB | `TOO_MUCH_TEXT`, 0.17 s, 109 MiB |
+| `Z7_dense_objstm_23mib.pdf` | 24,105 B | parsed, 37 characters, 24.08 s, 197 MiB | `TOO_MUCH_TEXT`, 0.17 s, 109 MiB |
+| `Z7b_objstm_arrays_23mib.pdf` | 24,105 B | parsed, 37 characters, 39.16 s, 944 MiB | `TOO_MUCH_TEXT`, 0.17 s, 109 MiB |
+| `Z8_unique_ops_4m.pdf` | 8,359 B | `NO_TEXT_FOUND`, 10.78 s, 79 MiB | `TOO_MUCH_TEXT`, 0.32 s, 76 MiB |
+| `Z9_inline_image_e_300k.pdf` | 911 B | `NO_TEXT_FOUND`, 0.87 s, 60 MiB | `NO_TEXT_FOUND`, 0.20 s, 61 MiB |
+| `Z9b_inline_image_e_8mib.pdf` | 8,768 B | killed, 120.08 s | `NO_TEXT_FOUND`, 1.89 s, 81 MiB |
+
+The files the review built are below, one of each class and a few that proved harmless:
+
+| File | Size | Before (`32fbb6c`) | Now |
+|---|---|---|---|
+| `a85_zeds.pdf`: 9.9 MB of `z` behind ASCII85 | 9,900,558 B | `TOO_MUCH_TEXT`, 1.25 s, 990 MiB | `TOO_MUCH_TEXT`, 0.17 s, 98 MiB |
+| `aes_u_long.pdf`: AES-256 with a 1 MB `/U` | 1,000,901 B | `ENCRYPTED_PDF`, 14.21 s, 308 MiB | `ENCRYPTED_PDF`, 0.19 s, 64 MiB |
+| `attrs_colour.pdf`: a long colour space copied for each object | 30,672 B | `NO_TEXT_FOUND`, 0.34 s, 72 MiB | `NO_TEXT_FOUND`, 0.44 s, 71 MiB |
+| `attrs_image.pdf`: an image colour space of 100,000 entries, drawn 2,000 times | 200,836 B | `PARSE_MEMORY_LIMIT`, 27.25 s, 1,535 MiB | `NO_TEXT_FOUND`, 0.41 s, 71 MiB |
+| `attrs_mcid.pdf`: a marked-content id that is a long list | 654 B | parsed, 3,000 characters, 4.72 s, 310 MiB | parsed, 3,000 characters, 0.19 s, 64 MiB |
+| `broken_300000_20000.pdf`: a broken table that sends the parser looking for objects | 740,625 B | parsed, 22 characters, 0.91 s, 93 MiB | parsed, 22 characters, 0.79 s, 93 MiB |
+| `cmap_long.pdf`: a ToUnicode range with a 200,000 byte destination | 1,233 B | `PARSE_MEMORY_LIMIT`, 1.31 s, 1,536 MiB | `TOO_MUCH_TEXT`, 0.19 s, 88 MiB |
+| `cycle_contents.pdf`: an object that is a reference to itself | 479 B | killed, 120.08 s | `NO_TEXT_FOUND`, 0.13 s, 60 MiB |
+| `dag_cropbox.pdf`: lists that name one another twice, under `/CropBox` | 1,638 B | `PARSE_MEMORY_LIMIT`, 33.53 s, 1,536 MiB | `MALFORMED_FILE`, 0.13 s, 60 MiB |
+| `font_differences.pdf`: a long `/Differences` list | 301,902 B | killed, 120.10 s | `TOO_MUCH_TEXT`, 0.85 s, 147 MiB |
+| `font_widths.pdf`: a long `/Widths` list | 401,753 B | killed, 120.10 s | `TOO_MUCH_TEXT`, 1.01 s, 150 MiB |
+| `index_200000_5000.pdf`: 200,000 empty `/Index` ranges, 5,000 missing objects | 835,625 B | parsed, 22 characters, 77.42 s, 104 MiB | `TOO_MUCH_TEXT`, 1.45 s, 104 MiB |
+| `info_decode.pdf`: document information keys that share one string | 1,012,449 B | parsed, 12 characters, 79.89 s, 1,023 MiB | parsed, 12 characters, 0.18 s, 64 MiB |
+| `last_descendant_keys.pdf`: a Type 0 descendant of 100,000 keys, copied at each draw | 901,774 B | `NO_TEXT_FOUND`, 61.67 s, 103 MiB | `TOO_MUCH_TEXT`, 0.99 s, 104 MiB |
+| `last_resource_keys.pdf`: form resources of 150,000 keys, drawn 2,000 times | 1,430,915 B | `NO_TEXT_FOUND`, 40.66 s, 120 MiB | `TOO_MUCH_TEXT`, 3.84 s, 122 MiB |
+| `misc_annots.pdf`: 100 pages sharing one `/Annots` list | 5,016,012 B | parsed, 1,398 characters, 10.51 s, 177 MiB | `TOO_MUCH_TEXT`, 2.21 s, 179 MiB |
+| `misc_kids.pdf`: page tree nodes with very many keys | 2,121,667 B | killed, 120.02 s | `TOO_MUCH_TEXT`, 2.00 s, 157 MiB |
+| `misc_truetype.pdf`: a TrueType program of 65,535 tables | 3,246 B | `NO_TEXT_FOUND`, 21.27 s, 62 MiB | `TOO_MUCH_TEXT`, 0.30 s, 62 MiB |
+| `nopages_declared.pdf`: no `/Pages`, and millions of declared entries | 309 B | killed, 120.10 s | `TOO_MUCH_TEXT`, 0.13 s, 60 MiB |
+| `pages_contents.pdf`: 100 pages sharing 200,000 `/Contents` references | 1,210,628 B | `NO_TEXT_FOUND`, 23.67 s, 180 MiB | `TOO_MUCH_TEXT`, 1.41 s, 100 MiB |
+| `pages_mediabox.pdf`: 100 pages sharing a `/MediaBox` of 2 million entries | 4,008,228 B | `NO_TEXT_FOUND`, 110.00 s, 282 MiB | `TOO_MUCH_TEXT`, 3.51 s, 286 MiB |
+| `parts_20000_330000.docx`: 20,000 parts and 330,000 relationships | 2,103,437 B | parsed, 5 characters, 63.14 s, 492 MiB | `TOO_MUCH_TEXT`, 0.22 s, 74 MiB |
+| `prev_100000.pdf`: a cross-reference section that names itself as `/Prev` | 200,611 B | killed, 120.09 s | parsed, 22 characters, 0.32 s, 71 MiB |
+| `sections_100000.pdf`: chained cross-reference sections | 1,009,631 B | parsed, 22 characters, 20.74 s, 88 MiB | `TOO_MUCH_TEXT`, 1.31 s, 84 MiB |
+| `swallow_1.pdf`: one information key whose entry points at 9 MB of numbers | 9,000,644 B | parsed, 12 characters, 9.97 s, 105 MiB | parsed, 12 characters, 8.06 s, 115 MiB |
+| `swallow_100.pdf`: 100 such keys | 9,003,904 B | killed, 120.10 s | `MALFORMED_FILE`, 16.00 s, 115 MiB |
+| `walks_annot_blank.pdf`: one blank annotation value named 2,000 times | 4,012,456 B | `NO_TEXT_FOUND`, 3.54 s, 71 MiB | `NO_TEXT_FOUND`, 0.73 s, 75 MiB |
+| `walks_xobjects.pdf`: 1,000 forms over 20,000 XObjects | 459,141 B | `NO_TEXT_FOUND`, 12.94 s, 70 MiB | `NO_TEXT_FOUND`, 0.43 s, 71 MiB |
+
+A file that parsed on the base and now ends in a code passed a limit. The section that names itself as `/Prev` goes the other way and now parses.
+
+### 5-B5: the bombs stay closed
+
+`backend/tests/test_bombs.py` builds each class small at test time. Each file goes through the real parse child first, under the memory cap and a hang guard, then through this process, which checks the code and where the limit stopped it. On Linux the child's peak has a ceiling too. A case that lowers a limit to keep its file small runs in this process only. The file holds 82 cases. When it held 54, 35 of them failed with the 5-B limits switched off and 19, the harmless ones, passed.
+
+### The phase-end review
+
+**Five jurors.** The Attacker built files within 10 MiB until the round was ended by choice. It did not run dry: each pass found something. The files and numbers are in the second table above. The DOCX of very many parts that 5-B3 flagged was real: 20,000 parts and 330,000 relationships took 84 s on Windows, and a limit of 1,000 members now refuses the package (a real file holds at most 37). The other findings, each now a test:
+
+- Cross-reference tables: empty `/Index` ranges, a section that names itself, object entries that point at junk or inside one another, and a file with no `/Pages`.
+- Lists and keys walked again and again: font widths and differences, TrueType tables, page tree nodes, form resources, Type 0 descendants, shared page boxes and contents.
+- Work pdfplumber does that nothing reads: the colour space and marked-content id copied onto every object, and the document information decoded key by key.
+- A reference to itself (479 bytes, to the 120 s kill), lists that name one another twice, a long `/U` in an AES-256 file, a long ToUnicode destination, and ASCII85 zeds built before they were counted.
+
+The other four jurors read the diff. The Contrarian and the First-Principles engineer say the same thing: patching library walks one at a time keeps finding more, and the real backstop is the kill and the memory cap, so a CPU limit in the child or a shorter kill deserves another look. Aryan decided against a CPU limit at 5-B3, so nothing changed here. The SRE noted that `TOO_MUCH_TEXT` does not say which limit fired, and that `detect_type` lists a ZIP's central directory in the API process, which predates 5-B. The Maintainer noted that `pdf.py` is long and could split its stand-ins into their own module.
+
+**Codex** (`codex exec -s read-only` over the range), three findings:
+
+1. An 8 MiB stream run once, and ten pages of spaces, still take 15 to 18 s. Known since 5-B3 (findings 4 and 5 there) and unchanged: the glyph limit stays by decision, and no price fits a first run without refusing a real file.
+2. A chain of more than 32 references reads as missing. Kept: real files use one, and an unbounded walk costs time nothing counts. `ParserContract.md` states it.
+3. The docs said the new decoder keeps pdfminer's output, which is not so for fax data. Fixed in the docstring, `Architecture.md` and `Phases.md`.
+
+That run started before the last three fixes (long ToUnicode destinations, ASCII85 zeds, the document information), so a second Codex run read those three. Two findings, neither changed the code:
+
+1. A ToUnicode range with destinations of 8 bytes or less pays nothing from the decode budget. The priced work already caps the entries at about 1.5 million: that worst file parsed in 1.69 s at 297 MiB on Windows, and 1.6 million ends in `TOO_MUCH_TEXT`.
+2. The stand-in for pdfplumber's resolver holds for the whole process, so metadata read outside `_read` stays raw bytes. `pdf.py` is the only user of pdfplumber in the app, and its other stand-ins work the same way.
+
+**CodeRabbit** (`review --agent --base-commit 32fbb6c`). Fixed: ASCII85 zeds counted before they are built, long ToUnicode destinations, tests that used ranges of 4 billion codes where 2 million prove the same, a Linux peak that a test did not require, and a predictor test that is now exact. Doc wording fixed where it said more than the code does. Not applied: a major version for the changed output of crafted files (1.5.0 by decision), a charge for ASCIIHex output (it halves), and a child process for one inline image test (it predates 5-B).
+
+**gstack-cso** over the range, at its 8 of 10 confidence gate: no findings. It leaves denial of service out, which the Attacker covered.
+
+**gstack-review**: a stale price comment and an awkward call, both fixed, and one real hole. pdfplumber catches what each document information key raises and goes on, so work that a limit had refused ran again for the next key: 100 keys, 9 MB, ran to the 120 s kill. Two tests failed first (30 reads where 3 are allowed). pdfplumber now stops fetching at the first value that fails, and the same file ends in `MALFORMED_FILE`. Advisory only: the size of `pdf.py`.
+
+**ponytail-review**: one finding before the jury, fixed. Nothing to cut in what the review added.
+
+Not run: the gstack upgrade offer, its checkpoint offer (it commits) and telemetry. The parallel passes of gstack-review were done inline, with Codex as the outside pass.
+
+### Output changes
+
+`ParserContract.md` 2.1 lists the crafted files whose output differs in 1.5.0. By that section's own rule a changed `source_text` is a major release. This one stays 1.5.0 by decision, since no real file moves.
+
+### Checks
+
+| Check | Result |
+|---|---|
+| `ruff check`, `ruff format --check` | Clean, 66 files |
+| `pytest`, Windows | 2164 passed, 27 skipped |
+| `pytest`, Linux | 2139 passed, 34 skipped |
+| Real files, `to_json` without `parser_version` | 33 of 33 match `32fbb6c` |
+
+### Processes
+
+- Servers 0, browsers 0. The distro ran the Linux suite, the peaks and the tables and stopped through `wsl --terminate Ubuntu-24.04`.
+- Each Linux run made a new copy under `/root/ca` and deleted nothing. Five `copy.*` folders stay there.
+- Heavy runs went one at a time. Scratch scripts and probe files stayed in the session's scratch folder.
+- Git was read-only: `status`, `diff`, `log`, `ls-files`, `show` and `archive`.
+
+### Not verified
+
+- The brief asks the Attacker round to repeat until it finds nothing. It was ended before that.
+- Chained cross-reference sections that each name one large information dictionary, which pdfplumber merges once per section. Read in the source, not probed.
+- Parse times on the Azure replica, and a shorter kill from them (4-C).
+
+### Suggested commits
+
+1. `fix(parser): close the bombs the 5-B review found`: `pdf.py`, `docx.py`, `errors.py`, `test_pdf.py`, `test_docx.py`.
+2. `test(parser): keep every PDF and DOCX bomb class closed`: `test_bombs.py`.
+3. `chore(parser): move the parser to 1.5.0 and record 5-B`: `assemble.py`, `test_assemble.py`, `test_parties.py`, `README.md` and `docs/app/`.
+
+## 2026-12-07: 5-B close: parser 2.0.0 and the peak ceiling
+
+Aryan's changes before the 5-B commits. They replace decision 4 of the entry above: `parser_version` is 2.0.0, not 1.5.0, and the third suggested commit below replaces that one.
+
+### The peak ceiling
+
+`test_each_bomb_class_stays_closed[truetype_group]` failed 3 runs of 3 on a second Linux machine (Ubuntu 24.04, Python 3.12.3): `VmPeak` 328,908,800 bytes (313.7 MiB) against the 300 MiB ceiling. `VmPeak` counts address space, which varies by machine, and CI runs on a third one. `PEAK_MIB` is now 512, a third of the 1,536 MiB cap. No case needs more, so the one override (500 MiB, `docx_zip_of_zeros`) and the field that held it are gone. At 313.7 MiB the second machine has 198.3 MiB of room.
+
+The table gives the highest of three runs of each case through the real parse child in WSL2 (Ubuntu 24.04, Python 3.12.3). No case moved by more than 1.0 MiB between runs.
+
+| Case | `VmPeak` | Ceiling | Margin |
+|---|---|---|---|
+| `A_content_stream` | 60.2 MiB | 512 MiB | 451.8 MiB |
+| `B_object_stream` | 85.4 MiB | 512 MiB | 426.6 MiB |
+| `C_to_unicode` | 85.4 MiB | 512 MiB | 426.6 MiB |
+| `D_font_file` | 85.4 MiB | 512 MiB | 426.6 MiB |
+| `metadata` | 85.4 MiB | 512 MiB | 426.6 MiB |
+| `P_lzw` | 92.5 MiB | 512 MiB | 419.5 MiB |
+| `Q_runlength` | 84.6 MiB | 512 MiB | 427.4 MiB |
+| `R_flate_cut_short` | 63.8 MiB | 512 MiB | 448.2 MiB |
+| `S_fax` | 59.8 MiB | 512 MiB | 452.2 MiB |
+| `T_lzw_clear_codes` | 59.9 MiB | 512 MiB | 452.1 MiB |
+| `U_lzw_one_byte_codes` | 59.8 MiB | 512 MiB | 452.2 MiB |
+| `V_paeth_rows` | 64.0 MiB | 512 MiB | 448.0 MiB |
+| `W_png_columns` | 59.8 MiB | 512 MiB | 452.2 MiB |
+| `X_ascii85` | 76.1 MiB | 512 MiB | 435.9 MiB |
+| `N_form_drawn_again` | 71.8 MiB | 512 MiB | 440.2 MiB |
+| `O_stream_shared_by_pages` | 63.9 MiB | 512 MiB | 448.1 MiB |
+| `I_dense_shared_pages` | 83.7 MiB | 512 MiB | 428.3 MiB |
+| `Z2_empty_form` | 60.8 MiB | 512 MiB | 451.2 MiB |
+| `Z3_image_drawn_again` | 61.8 MiB | 512 MiB | 450.2 MiB |
+| `Z8_unique_operators` | 60.1 MiB | 512 MiB | 451.9 MiB |
+| `Z14_operator_backstop` | No child run: it lowers a limit | None | None |
+| `H_form_draws_itself` | 59.8 MiB | 512 MiB | 452.2 MiB |
+| `Z9_inline_image_false_ends` | 61.9 MiB | 512 MiB | 450.1 MiB |
+| `Z4_direct_fonts` | 59.8 MiB | 512 MiB | 452.2 MiB |
+| `Z5_one_map_many_fonts` | 62.9 MiB | 512 MiB | 449.1 MiB |
+| `Z6_dense_map` | 61.9 MiB | 512 MiB | 450.1 MiB |
+| `Z7_dense_object_stream` | 61.1 MiB | 512 MiB | 450.9 MiB |
+| `Z10_map_range` | 59.8 MiB | 512 MiB | 452.2 MiB |
+| `Z11_colour_spaces` | 64.0 MiB | 512 MiB | 448.0 MiB |
+| `Z12_xobject_names` | 63.9 MiB | 512 MiB | 448.1 MiB |
+| `Z17_numbers_drawn_again` | 71.1 MiB | 512 MiB | 440.9 MiB |
+| `empty_streams_listed` | 65.5 MiB | 512 MiB | 446.5 MiB |
+| `width_range` | 59.8 MiB | 512 MiB | 452.2 MiB |
+| `truetype_group` | 266.2 MiB | 512 MiB | 245.8 MiB |
+| `type1_program` | 61.0 MiB | 512 MiB | 451.0 MiB |
+| `Z1_string_in_a_form` | 127.5 MiB | 512 MiB | 384.5 MiB |
+| `Z15_spaces_in_a_form` | 127.5 MiB | 512 MiB | 384.5 MiB |
+| `Z1c_one_long_string` | 127.9 MiB | 512 MiB | 384.1 MiB |
+| `G11_glyphs_over_pages` | No child run: it lowers a limit | None | None |
+| `T600_text_over_pages` | No child run: it lowers a limit | None | None |
+| `E_image` | 59.9 MiB | 512 MiB | 452.1 MiB |
+| `F_nested_arrays` | 93.0 MiB | 512 MiB | 419.0 MiB |
+| `G_page_tree_cycle` | 59.8 MiB | 512 MiB | 452.2 MiB |
+| `J_101_pages` | 59.8 MiB | 512 MiB | 452.2 MiB |
+| `K_page_count_lies` | 59.8 MiB | 512 MiB | 452.2 MiB |
+| `L_long_annotation` | 67.7 MiB | 512 MiB | 444.3 MiB |
+| `M_xref_size` | 59.8 MiB | 512 MiB | 452.2 MiB |
+| `xref_index_ranges` | 63.5 MiB | 512 MiB | 448.5 MiB |
+| `xref_chained_sections` | 64.8 MiB | 512 MiB | 447.2 MiB |
+| `xref_prev_loop` | 60.8 MiB | 512 MiB | 451.2 MiB |
+| `xref_repeated_section` | 61.1 MiB | 512 MiB | 450.9 MiB |
+| `xref_runaway_entry` | 60.0 MiB | 512 MiB | 452.0 MiB |
+| `xref_nested_objects` | 62.5 MiB | 512 MiB | 449.5 MiB |
+| `xref_walked_entries` | 59.8 MiB | 512 MiB | 452.2 MiB |
+| `font_widths` | 61.4 MiB | 512 MiB | 450.6 MiB |
+| `font_nested_widths` | 59.9 MiB | 512 MiB | 452.1 MiB |
+| `font_differences` | 61.4 MiB | 512 MiB | 450.6 MiB |
+| `font_bounding_box` | 61.0 MiB | 512 MiB | 451.0 MiB |
+| `truetype_tables` | 61.9 MiB | 512 MiB | 450.1 MiB |
+| `truetype_empty_segments` | 61.0 MiB | 512 MiB | 451.0 MiB |
+| `page_tree_keys` | 68.2 MiB | 512 MiB | 443.8 MiB |
+| `resource_keys` | 67.6 MiB | 512 MiB | 444.4 MiB |
+| `font_keys` | 67.6 MiB | 512 MiB | 444.4 MiB |
+| `shared_page_list` | 62.2 MiB | 512 MiB | 449.8 MiB |
+| `reference_loop` | 59.8 MiB | 512 MiB | 452.2 MiB |
+| `lists_doubled` | 59.8 MiB | 512 MiB | 452.2 MiB |
+| `image_attributes` | 71.2 MiB | 512 MiB | 440.8 MiB |
+| `marked_content_id` | 71.0 MiB | 512 MiB | 441.0 MiB |
+| `information_keys` | 64.0 MiB | 512 MiB | 448.0 MiB |
+| `shared_resources` | 118.6 MiB | 512 MiB | 393.4 MiB |
+| `annotation_blanks` | 64.1 MiB | 512 MiB | 447.9 MiB |
+| `information_runaway` | 60.0 MiB | 512 MiB | 452.0 MiB |
+| `unicode_map_copies` | 87.4 MiB | 512 MiB | 424.6 MiB |
+| `password_check` | 75.2 MiB | 512 MiB | 436.8 MiB |
+| `docx_zip_of_zeros` | 165.0 MiB | 512 MiB | 347.0 MiB |
+| `docx_zip_of_blanks` | 77.5 MiB | 512 MiB | 434.5 MiB |
+| `docx_many_runs` | 77.5 MiB | 512 MiB | 434.5 MiB |
+| `docx_billion_laughs` | 59.8 MiB | 512 MiB | 452.2 MiB |
+| `docx_external_entity` | 59.8 MiB | 512 MiB | 452.2 MiB |
+| `docx_deep_nesting` | 68.7 MiB | 512 MiB | 443.3 MiB |
+| `docx_note_relationships` | 63.0 MiB | 512 MiB | 449.0 MiB |
+| `docx_many_parts` | 59.9 MiB | 512 MiB | 452.1 MiB |
+
+### Parser 2.0.0
+
+A DOCX notes part named by two relationships now gives its notes once, so the same file gives other `source_text`. `ParserContract.md` 2.1 calls that major whatever its reason. The 2.0.0 entry there lists that change, the RunLength and fax changes and the rest, and says that all 33 real files give identical text (the 5-B4 run: no parser code has changed since but the version string). `assemble.py`, `test_assemble.py`, `test_parties.py`, `fake_core.py`, `ParserContract.md`, `AnnotationGuidelines.md`, `Architecture.md`, `Phases.md` and the README roadmap carry it.
+
+### 5-B closes as it stands
+
+The Attacker round ended while it was still finding bombs. What remains is bounded by the 120 s kill and the 1,536 MiB cap. A shorter kill is 4-C's, after timing on Azure. The child gets no CPU limit. `SystemAudit.md` 2.3 records it, and the 4-C entry of `Phases.md` has the kill.
+
+### Review
+
+`/ponytail:ponytail-review` on this change: nothing to cut. Codex (`codex exec -s read-only`), one finding, fixed: `tests/fake_core.py` still stamped its made-up document 1.4.0, which 1.5.0 had missed too. Both backend suites ran again after the fix with the same counts. `frontend/src/api/fixtures.ts` also stamps a made-up document 1.4.0 and stays, as a backend part does not edit `frontend/`. The prose passes (`copywriting`, `copy-editing`, `stop-slop`) changed nothing.
+
+### Checks
+
+| Check | Result |
+|---|---|
+| `ruff check`, `ruff format --check` | Clean, 66 files |
+| `pytest tests/test_bombs.py` | 82 passed on Windows, 82 on Linux |
+| Backend `pytest`, Windows | 2164 passed, 27 skipped |
+| Backend `pytest`, Linux | 2139 passed, 34 skipped |
+| Frontend `pnpm typecheck` and `pnpm test` | Clean, 179 passed on Windows and on Linux |
+| ML `unittest`, Linux | 600 run, 72 skipped, 0 failures. Not run on Windows, which lacks the pinned packages |
+
+### Processes
+
+- Servers 0, browsers 0. The distro ran the peaks and the Linux suites and stopped through `wsl --terminate Ubuntu-24.04`.
+- The Linux runs made three new copies under `/root/ca` and deleted nothing.
+- Heavy runs went one at a time. Git was read-only: `status`, `diff`, `log` and `ls-files`.
+
+### Suggested commits
+
+1. `fix(parser): close the bombs the 5-B review found`: `pdf.py`, `docx.py`, `errors.py`, `test_pdf.py`, `test_docx.py`.
+2. `test(parser): keep every PDF and DOCX bomb class closed`: `test_bombs.py`.
+3. `chore(parser): move the parser to 2.0.0 and record 5-B`: `assemble.py`, `test_assemble.py`, `test_parties.py`, `fake_core.py`, `README.md` and `docs/app/`.
+
+### Next action
+
+Aryan commits and pushes. CI then runs `test_bombs.py` on its own machine for the first time.

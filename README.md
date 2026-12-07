@@ -28,7 +28,7 @@
   <img src="https://img.shields.io/badge/React-19.2.4-149ECA?logo=react&logoColor=white" alt="React 19.2.4">
   <img src="https://img.shields.io/badge/TypeScript-5.9.3-3178C6?logo=typescript&logoColor=white" alt="TypeScript 5.9.3">
   <img src="https://img.shields.io/badge/model-RoBERTa--base-FFD21E?logo=huggingface&logoColor=black" alt="Model: RoBERTa-base">
-  <img src="https://img.shields.io/badge/backend_tests-2047_passed-2E7D32" alt="Backend tests: 2047 passed">
+  <img src="https://img.shields.io/badge/backend_tests-2164_passed-2E7D32" alt="Backend tests: 2164 passed">
   <img src="https://img.shields.io/badge/frontend_tests-179_passed-2E7D32" alt="Frontend tests: 179 passed">
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-lightgrey" alt="MIT license"></a>
 </p>
@@ -51,8 +51,8 @@
 | **Input** | PDF or DOCX with selectable text, up to 10 MiB, 100 PDF pages and 500,000 characters |
 | **Your file** | Held in memory and deleted within 60 minutes, or at once with Delete document. The API writes no part of it to disk |
 | **Hosting** | One Docker image on Azure Container Apps, Central India, 2 vCPU and 4 GiB, scaled from 0 to 1 replica |
-| **Code** | Python: 17,885 lines in 84 source files and 20,991 in 66 test files. TypeScript: 9,668 lines in 88 source files and 1,810 in 17 test files. Physical lines in git-tracked files, counted by script |
-| **Tests** | Backend 2047 passed on Windows (27 skipped) and 2022 on Linux (34 skipped). Frontend 179 passed. ML 600 run, 72 of them skipped on a fresh clone |
+| **Code** | Python: 18,173 lines in 84 source files and 22,128 in 67 test files. TypeScript: 9,668 lines in 88 source files and 1,810 in 17 test files. Physical lines in git-tracked files, counted by script |
+| **Tests** | Backend 2164 passed on Windows (27 skipped) and 2139 on Linux (34 skipped). Frontend 179 passed. ML 600 run, 72 of them skipped on a fresh clone |
 | **CI** | Two workflows. `test` runs the backend, frontend and ML suites on Ubuntu 24.04 for every push and pull request. Its first run took 71 s. `image` starts by hand or on a `v*` tag and waits for those suites. Then it checks the model's SHA-256, builds the image, runs one real analysis in a 4 GiB, 2 CPU container and only then publishes to GHCR |
 
 **Live demo:** https://clauseanchor.icystone-c7631062.centralindia.azurecontainerapps.io/
@@ -465,6 +465,7 @@ ClauseAnchor is a research prototype. Do not rely on it for a decision about a r
 - [x] A partial result that says what it left out (4-B.4)
 - [x] This README: a live session, a refusal run, the numbers, a code map and a claims table (4-B.5)
 - [x] Every test suite in CI on each push, a parser fix and a Linux memory-cap fix, and the 27 November probes kept as tests (5-A)
+- [x] Limits on the work a hostile PDF or DOCX can make the parser do, and parser 2.0.0 (5-B)
 
 **Near term**
 
