@@ -270,7 +270,7 @@ A job fails with one of these codes. They are not HTTP errors, and the reply to 
 | `ENCRYPTED_PDF` | no | The PDF needs a password to open |
 | `SCANNED_PDF` | no | Every page with content is scanned, so there is no text to read |
 | `TOO_MANY_PAGES` | no | The PDF has more than 100 pages |
-| `TOO_MUCH_TEXT` | no | The file holds more than the API processes: 8 MiB of decoded PDF page content, 24 MiB decoded from all of a PDF's streams, 100,000 DOCX paragraphs or 500,000 characters (the parser's limits), or more than `MAX_BLOCKS_AND_NODES` blocks and nodes (section 8) |
+| `TOO_MUCH_TEXT` | no | The file holds more than the API processes: 8 MiB of decoded PDF page content, 24 MiB decoded from all of a PDF's streams, more work to read a PDF than the limits of `ParserContract.md` section 11 allow, 100,000 DOCX paragraphs or 500,000 characters (the parser's limits), or more than `MAX_BLOCKS_AND_NODES` blocks and nodes (section 8) |
 | `ARCHIVE_TOO_LARGE` | no | The DOCX package expands to more than 100 MiB |
 | `ARCHIVE_UNSAFE` | no | A member of the DOCX package has an unsafe name or an unsupported compression method |
 | `TRACKED_CHANGES_PRESENT` | no | The DOCX has tracked changes. Accept all changes and upload it again |

@@ -5713,3 +5713,221 @@ Line ends: each edit kept its file's ending. `pdf.py` and `errors.py` are LF. Th
 ### Next action
 
 Aryan commits and pushes. Then 5-B2, a work budget for interpretation.
+
+## 2026-12-02: Part 5-B2, a work budget for interpretation
+
+Part 5-B2 of `.handoff/5-B_pdf_bomb_prompt.md`. The tree was at `542e186`, with 5-B1 committed and pushed. Baselines: backend 1888 passed and 27 skipped on Windows, 1863 passed and 34 skipped on Linux. This part changes `pdf.py`, `errors.py`, the PDF tests and one fixture builder. It touches no DOCX code and no frontend file.
+
+### Decisions applied
+
+Aryan's decisions after 5-B1 was committed:
+
+1. `parser_version` stays 1.4.0 here. It moves to 1.5.0 once, at the end of 5-B, with the reason in `ParserContract.md` (a cut-off RunLength stream now parses, and fax streams stay undecoded). All 33 real files give the same hash in this part.
+2. `_PYTHON_COST` is gone. Each pure Python filter stage pays its own cost, 32 times its seconds per MiB on its worst input, rounded up: LZW 16, PNG predictor 12, ASCII85 6, RunLength 4, TIFF predictor 4. A 30-page file with every stream written as ASCII85 then Flate parses inside the budget (a test, built by `ascii85_pdf`).
+3. A dense ToUnicode map and a dense object stream, each 23 MiB, were timed on Linux before any fix: 15.3 s and 25.8 s. Both are now under the work budget.
+4. The limits are replayed operators, a total-operator backstop and the `Do` count, each set from the real maximums with the multiple stated.
+
+### What the part added beyond those decisions
+
+Aryan has not seen these yet. They need a yes or a no.
+
+1. **An operators-per-page limit, 49,216.** The brief wants file I refused in under 3 s. Its first page alone runs 120,000 operators, and the three decided counters let it run 5.4 s.
+2. **A priced counter, in nanoseconds, for the Python work pdfminer does outside the operators.** Probes found work that no operator count sees: font and Unicode map parsing, object streams, direct fonts rebuilt at every draw, resources set up at every draw. It is separate from the decode budget because pricing it there would have spent 86 percent of the 24 MiB on one real file (a file with 196,608 Unicode map range entries).
+3. **A linear `get_inline_data`.** pdfminer appends to a bytes object, which copies all of it at each append. 400,000 bytes that each start a false `EI` took 2.6 s, and the time grows with the square. An 8 MiB run of them, which packs into 8 KB, ran to the 120 s kill.
+4. **The replayed-operator limit is 25,000, not the 50,000 first set.** At 50,000, file O at 15,000 glyphs a page took 2.83 to 3.77 s on Linux in five runs. At 25,000 it took 1.58 to 1.83 s in six runs of the final tree. A real 33-page file replays 1,032, so 100 pages of the same kind would replay about 3,100, and 25,000 is 8 times that. A lower limit would give file O more room and put real contracts nearer the line.
+
+### Design
+
+pdfminer runs every page's content, and every form each time it is drawn, through `PDFContentParser`. 5-B1 put one choke point on `PDFStream.decode`. 5-B2 uses the same method on the interpreter's side, at import, for the pinned pdfminer.six 20260107:
+
+- `_CountedParser` takes the place of `PDFContentParser`. It counts each operator before the interpreter runs it, marks a stream as run again when its object id already ran in this document, and prices each stream it opens.
+- `_Work` holds the counts for the file being read, in a `ContextVar` that `_read` sets and resets, so two parses never share a count.
+- `_PricedCMapParser`, `_PricedStreamParser`, `_PricedType1Parser` and `_PricedTrueTypeFont` take the place of pdfminer's Unicode map parser, object stream parser, Type 1 header parser and TrueType reader. `_get_font` and `_init_resources` stand in for the font builder and the resource set-up. Each charges before the work it prices runs, except the TrueType cmap, which charges for each entry as it is added.
+- One test for each stand-in fails if pdfminer moves from 20260107, or stops calling it from the place the stand-in relies on.
+
+An error raised inside the interpreter reaches `_read` as a `ParseError`. pdfplumber drops any error it meets while it reads the document information, so `_read` checks the priced work again when the read ends, as it does the decode budget.
+
+### Files changed
+
+- `backend/app/parsing/errors.py`: five limits, each with its measured basis.
+- `backend/app/parsing/pdf.py`: the counting parser, the priced stand-ins, a cost for each filter stage, a linear `get_inline_data`, and the check at the end of `_read`.
+- `backend/tests/test_pdf.py`: 112 new tests.
+- `backend/tests/fixtures/build.py`: `ascii85_pdf`.
+- `docs/app/ParserContract.md` (sections 11 and 12.4), `docs/app/Architecture.md`, `docs/app/SystemAudit.md` (section 2.3), `docs/app/Phases.md` (5-B), `docs/app/ReadmeClaims.md`, `README.md` (test and line counts), this entry.
+
+### The limits
+
+Each limit comes from the 26 real PDFs in `data/`, counted with the counter this part ships, on Windows with pdfminer 20260107.
+
+| Limit | Value | Real maximum | Multiple |
+|---|---|---|---|
+| `MAX_OPERATORS`, every page together | 1,230,400 | 345,152 | 3.56 (the densest page, 12,304, times 100 pages) |
+| `MAX_PAGE_OPERATORS` | 49,216 | 12,304 | 4.0 |
+| `MAX_REPLAYED_OPERATORS` | 25,000 | 1,032 | 24.2 |
+| `MAX_DRAWS` (`Do`) | 2,000 | 133 | 15.0 |
+| `MAX_PRICED_NANOSECONDS` | 2,500,000,000 | 633,443,392 | 3.95 |
+
+The real maximum for the decode budget is unchanged at 3,206,448 bytes. Real files parse at most 6,089 bytes of Unicode maps and 64,405 bytes of object streams. The priced maximum is one file, the one with 196,608 Unicode map range entries.
+
+The first operator past a limit raises `TOO_MUCH_TEXT`. Each limit has a test that passes at exactly its count and fails at one less, and a test of the file shape that reaches it first.
+
+### The prices
+
+Each price is the worst of the inputs tried for that kind of work, on Windows, in nanoseconds. The laptop was busy for most runs, so these run long. The Linux column is the same work on WSL2, from `unit_speed.py` on the final tree.
+
+| Work | Price | Slowest input found | Linux |
+|---|---|---|---|
+| A byte of a Unicode map, each time a font is built from it | 3,920 | empty arrays (`[]`) | 2,630 |
+| A byte of an object stream, each time it is parsed | 4,492 | empty arrays | 2,380 |
+| A byte of a Type 1 font program with no encoding | 5,200 | empty arrays (5,164) | not measured |
+| An entry a map range, a width range or a TrueType cmap adds | 1,630 | a `bfrange` entry | 906 |
+| A font built | 121,000 | a Type 1 font | 65,800 |
+| A resource entry set up, at each draw | 623 | a colour space entry | 352 |
+| A content stream opened | 100,000 | a unique stream, 73,000 to 92,000 | not measured |
+
+Linux ran 1.5 to 2.1 times as fast as Windows for every price it measured, across the runs, so the priced limit is that much looser there. No price changed for that.
+
+The filter stage costs follow the same rule. The four Linux readings of the slowest stage, LZW on clear codes, were 0.49, 0.57, 0.61 and 0.66 s per MiB, and a stage at cost 16 reads 1.5 MiB, so no stage runs past 1 s.
+
+### The bomb table on Linux
+
+Each file went through the real parse child (`CappedProcess`, the 1,536 MiB cap, the 120 s kill) in WSL2, Ubuntu 24.04, as root in a copy. "Before" is `542e186`, "now" the working tree. Files 00 to O come from `.handoff/probes/make_amp.py` and the status report, Z1 to Z14 from this part's builder (`make_5b2.py`). The builder holds synthetic text only. Peak is the child's resident memory.
+
+| File | Size | Before | Now |
+|---|---|---|---|
+| 00 control | 612 B | parsed, 0.24 s, 45 MiB | parsed, 0.75 s, 44 MiB |
+| H. form that draws itself | 815 B | parsed, 0.21 s, 44 MiB | parsed, 0.42 s, 43 MiB |
+| N. a form of 200 glyphs drawn 500 times | 1,756 B | parsed as 100,000 characters, 5.80 s, 290 MiB | `TOO_MUCH_TEXT`, 1.18 s, 55 MiB |
+| N. the same drawn 2,000 times | 1,773 B | parsed as 400,000 characters, 27.31 s, 1,031 MiB | `TOO_MUCH_TEXT`, 1.05 s, 55 MiB |
+| I. 100 pages that share a stream of 60,000 glyph runs | 167,546 B | `PARSE_MEMORY_LIMIT`, 35.27 s, 1,505 MiB | `TOO_MUCH_TEXT`, 1.58 s, 69 MiB |
+| O. 100 pages that share 5,000 glyphs | 28,886 B | `TOO_MUCH_TEXT`, 26.16 s, 1,158 MiB | `TOO_MUCH_TEXT`, 1.55 s, 79 MiB |
+| O. 100 pages that share 15,000 glyphs | 54,279 B | `PARSE_MEMORY_LIMIT`, 62.13 s, 1,505 MiB | `TOO_MUCH_TEXT`, 1.83 s, 90 MiB |
+| Z1. one 5,000 glyph string in a form drawn 100 times | 850 B | parsed as 500,000 characters, 17.28 s, 1,109 MiB | parsed as 500,000 characters, 14.72 s, 1,109 MiB |
+| Z2. an empty form drawn 300,000 times | 4,215 B | `NO_TEXT_FOUND`, 8.70 s, 238 MiB | `TOO_MUCH_TEXT`, 0.34 s, 48 MiB |
+| Z3. an image drawn 300,000 times | 4,260 B | `SCANNED_PDF`, 10.02 s, 634 MiB | `TOO_MUCH_TEXT`, 0.29 s, 48 MiB |
+| Z4. a form of 1,000 direct fonts drawn 2,000 times | 61,668 B | killed at 120.12 s | `TOO_MUCH_TEXT`, 1.83 s, 44 MiB |
+| Z5. 1,000 fonts that share one 100 KB Unicode map | 143,929 B | parsed, 113.35 s, 534 MiB | `TOO_MUCH_TEXT`, 0.83 s, 48 MiB |
+| Z6. a dense Unicode map, 23 MiB | 4,941,102 B | parsed, 29.30 s, 112 MiB | `TOO_MUCH_TEXT`, 0.40 s, 111 MiB |
+| Z6b. a Unicode map of empty arrays, 23 MiB | 24,186 B | `PARSE_MEMORY_LIMIT`, 62.30 s, 1,498 MiB | `TOO_MUCH_TEXT`, 0.25 s, 90 MiB |
+| Z7. a dense object stream, 23 MiB | 24,105 B | parsed, 50.56 s, 188 MiB | `TOO_MUCH_TEXT`, 0.24 s, 90 MiB |
+| Z7b. an object stream of empty arrays, 23 MiB | 24,105 B | parsed, 77.36 s, 927 MiB | `TOO_MUCH_TEXT`, 0.26 s, 90 MiB |
+| Z8. 4 million unique operators on one page | 8,359 B | `NO_TEXT_FOUND`, 15.79 s, 59 MiB | `TOO_MUCH_TEXT`, 0.58 s, 58 MiB |
+| Z9. an inline image of 300,000 `E` bytes | 911 B | `NO_TEXT_FOUND`, 3.36 s, 45 MiB | `NO_TEXT_FOUND`, 0.37 s, 44 MiB |
+| Z9b. an inline image of 8 MiB of `E` bytes | 8,768 B | killed at 120.10 s | `NO_TEXT_FOUND`, 4.50 s, 59 MiB |
+| Z10. a `bfrange` of 4 billion codes | 771 B | `PARSE_MEMORY_LIMIT`, 16.86 s, 1,368 MiB | `TOO_MUCH_TEXT`, 0.31 s, 43 MiB |
+| Z11. a form of 10,000 colour spaces drawn 2,000 times | 179,675 B | `NO_TEXT_FOUND`, 9.86 s, 48 MiB | `TOO_MUCH_TEXT`, 2.38 s, 47 MiB |
+| Z12. a form of 100,000 object names drawn 2,000 times | 1,389,837 B | `NO_TEXT_FOUND`, 24.42 s, 98 MiB | `TOO_MUCH_TEXT`, 3.22 s, 97 MiB |
+| Z14a. 26 pages of 48,000 unique operators | 12,231 B | `NO_TEXT_FOUND`, 5.20 s, 46 MiB | `TOO_MUCH_TEXT`, 7.24 s, 46 MiB |
+| Z14b. 26 pages of 24,000 glyphs | 1,597,628 B | `TOO_MUCH_TEXT`, 0.19 s, 47 MiB | `TOO_MUCH_TEXT`, 0.19 s, 46 MiB |
+
+The brief's green line holds. N (both sizes), I and O are each refused in under 3 s at a child peak of 90 MiB at most, and the control and H still parse. File O at 15,000 glyphs, the slowest of them, took 1.83 s, then 1.70, 1.72, 1.67, 1.58 and 1.65 s in five more runs. It sits near the line. Three runs of an earlier tree with the same limit took 2.16, 2.57 and 3.74 s (the 3.74 s run came first, right after the files were copied in), and five runs at the 50,000 limit took 2.83 to 3.77 s. On a busy laptop this file can pass 3 s.
+
+Reading pdfminer and the review below found four more holes after that table. They ran on Windows in one process, not through the child, so they are not in the table:
+
+| Input | Before | Now |
+|---|---|---|
+| 40,000 content streams of one blank each, alternating with one 1-byte stream | `NO_TEXT_FOUND`, 9.17 s, with 40,000 operators counted | `TOO_MUCH_TEXT`, 2.92 s |
+| A CID font width range, `[0 5000000 1000]` | parsed, 2.67 s | `TOO_MUCH_TEXT`, 0.00 s |
+| A Type 1 font program of 4 MB with no encoding | parsed, 14.63 s | `TOO_MUCH_TEXT`, 0.02 s |
+| A TrueType cmap group of 3 million codes | `MALFORMED_FILE`, 0.97 s (the dict fills first) | `TOO_MUCH_TEXT`, 0.81 s |
+
+At the real size, a width range of 2 billion codes and a TrueType group of 4 billion would fill the child's memory before they finished. Neither ran that large.
+
+### Findings during the part
+
+1. Operator counts alone cannot bound the work. File I's first page runs 120,000 operators with no form, so a count of runs again never sees it. The page limit stops it.
+2. pdfminer builds a font given as a direct dictionary again each time the resources that hold it are set up, and sets up every resource entry at every draw. Files Z4, Z11 and Z12 are that. Only an indirect font is cached.
+3. A Unicode map range costs for each code it names, and one line can name 4 billion (Z10). pdfminer's `get_widths` and its TrueType cmap reader do the same, with a range of up to 2 billion codes and 4 billion. Every TrueType cmap format can add many times what its data holds, because subtables and subheaders can point at the same bytes. Two review passes took formats 4 and 12 to be the only ones, and the third found format 2.
+4. pdfplumber drops any error it meets while it reads the document information. The 5-B1 check on the decode budget now covers the priced work too. A later charge would raise again, since the count stays over its limit, but a file need not make one.
+5. Z1 is not closed, by design. One 5,000 glyph string in a form drawn 100 times is 500 operators and 500,000 characters, so no operator count sees it. 5-B3 has to count glyphs while the interpreter draws them (in the device's `render_char` or `render_string`), not after layout. 5-B3 starts there.
+6. pdfminer's `init_resources` reads four resource keys (`Font`, `ColorSpace`, `ProcSet` and `XObject`) and no other. The first priced version walked every key, so a form with 10,000 graphics states paid for them at each draw, and a key that pdfminer ignores could pull in a large object. Only the four are priced now.
+7. A bare `Do`, with no operand, counts as a draw, though the interpreter skips it. The counter sees the keyword and not the interpreter's argument stack. A file needs 2,001 of them to reach the limit, and each also counts as an operator, so this stays.
+8. The count of operators run again is off by one where a content stream ends with an operator that no byte follows. pdfminer's lexer opens the next stream to see where that token ends, so the operator counts with the stream that follows. A file can hide one operator of each stream that way. That operator still counts toward the page and file totals, and each stream is priced as an open, so it gains no work. A test pins the behaviour.
+
+### Red and green
+
+Red first: N (both sizes), I and O fail on `542e186`. The "before" column above is that run: N was accepted as 100,000 and 400,000 characters, I and O reached the memory cap or ran 26 s. The new stop tests fail on that code because no counter exists. Green: each stops with `TOO_MUCH_TEXT` in 1.05 to 1.83 s. With the check at the end of `_read` removed, its test fails with `DID NOT RAISE`.
+
+The 112 new tests:
+
+- Exact counts of operators, runs again, and draws for a file built to give 36, 28 and 6, a test that each limit passes at its count and fails at one less, and a test of the file shape that reaches each limit first (a form drawn again, content that pages share, a stream listed twice, a dense page, an empty form, an image). Also file H, which still parses.
+- Priced work: a Unicode map by bytes, again for each font built from it, and by range entries (`bfrange` and `cidrange`, and a `cidrange` that pdfminer skips, which costs nothing); an object stream; a Type 1 program; a TrueType cmap in each of the six formats pdfminer reads; width ranges, the entry count checked against `get_widths` and `get_widths2`, and a width list held by reference; a resource key that pdfminer never reads; a form of direct fonts; a form of many resources; each stream opened.
+- The linear `get_inline_data` against pdfminer's own on 71 inputs (11 written, 60 from a seed), and a hang guard on 1,500,000 false ends.
+- Each decoder bomb of 5-B1 at its new cost, and the 30-page ASCII85 file.
+- One pin test for each stand-in.
+
+### Real files
+
+All 33 files in `data/cuad_smoke/`, `data/docx_smoke/` and `data/indian/` went through `parse_document` with the code of `542e186` (a `git archive` of its `backend/app`) and again with the working tree, on Windows. The SHA-256 of each `to_json` output matches for 33 of 33. A scratch folder outside the repo holds only hashes and counts. 5-B1 matched `542e186` to the tree before it, so the 33 match across both parts.
+
+The 26 PDFs ran in 57.5 s in all with the counters on, on a busy laptop. Counting cost 3 percent on the 33-page file (5.08 s against 4.92 s, best of three on Linux) before the priced hooks went in. It has not been measured since.
+
+### Tests
+
+| Run | Result |
+|---|---|
+| Windows | 2000 passed and 27 skipped in 340.25 s |
+| Linux, WSL2, a fresh copy of the tree | 1975 passed and 34 skipped in 83.34 s |
+| `ruff format --check`, `ruff check` | clean |
+
+The 112 new tests account for both rises, from 1888 and 1863. The Windows run took longer than 5-B1's 137.92 s because the laptop was busy and the suite has 112 more tests.
+
+### Over-engineering review
+
+Lean already, with one cut. Every hook replaces a pdfminer part that is quadratic or unbounded, and the tests compare each priced count with pdfminer's own function where one exists. The review ran on the diff after the first fixes and again on the final hooks. It found one line to cut: a check in `_get_font` that the font spec is a dict, which every pdfminer caller already satisfies. The check is gone. It left the three small parser subclasses alone: each subclasses a different pdfminer class, so a shared base would add a layer to save one line.
+
+### Correctness review
+
+Three passes of the Codex CLI over the full diff, each in a read-only sandbox, each with the same prompt: check correctness against pdfminer's own behaviour, ways past a limit, concurrency, and breakage on a pdfminer upgrade. Concurrency and upgrade risk gave no finding in any pass. The counts live in `ContextVar`s, the swaps install once at import, and the pin tests fail when pdfminer moves from 20260107.
+
+| Pass | Finding | Result |
+|---|---|---|
+| 1 | The count of runs again is wrong at the boundary between two content streams | Valid, and bounded. It stays as a documented off-by-one with a pin test. The probe it led to found the real hole, 40,000 alternating streams taking 9.17 s with 40,000 operators counted: each stream opened is now priced, and the file takes 2.92 s |
+| 1 | pdfplumber can swallow a priced-limit error raised while it reads the metadata | Valid in principle. The probe was refused anyway, because the next charge raised again. `_read` now checks the priced work when the read ends, and its test fails without the check |
+| 1 | A `/W` width range such as `[0 2147483647 1000]` is two billion entries nothing prices | Fixed: priced for each code, before the font builds |
+| 2 | The count of runs again is wrong at a stream boundary | The same item as in pass 1 |
+| 2 | A `cidrange` that pdfminer skips, because its first bytes differ, was priced | Fixed: the price follows pdfminer's checks |
+| 2 | TrueType cmap formats 4 and 12 are unpriced | Fixed with a proxy on the code to glyph table that charges for each entry |
+| 3 | The count of runs again is wrong at a stream boundary (a `q` that ends a stream, a `Q` that starts the next) | The same item |
+| 3 | A bare `Do` counts as a draw, though pdfminer skips it | Not fixed, with the reason in finding 7 |
+| 3 | `/W2` items are resolved, which `get_widths2` does not do | Fixed |
+| 3 | The resource set-up walks and prices every key, and pdfminer reads four | Fixed (finding 6) |
+| 3 | TrueType formats 0, 2, 6 and 10 are unpriced, since subtables share bytes | Fixed: all six formats pay for each entry |
+
+One more came from reading pdfminer after pass 1: a Type 1 font program with no encoding is parsed in full each time the font is built, 14.63 s for 4 MB. It is priced for each byte. The fixes after pass 3 have tests but no fourth review.
+
+### Copy
+
+Copy passes over this entry, the new rows of `ParserContract.md` (sections 9, 11 and 12.4), `Architecture.md`, `SystemAudit.md` and `API.md`, and the 5-B section of `Phases.md`, in this order: copywriting, copy-editing, stop-slop. They made eleven passive sentences active and kept every number.
+
+### Checks
+
+| Check | Result |
+|---|---|
+| Attribution scrub (Rules section 1, as written) | no output |
+| Tool-name grep, both forms | no output |
+| Dash scan, U+2013 and U+2014, with a control file | control found, 0 hits in the changed files |
+
+Line ends: each edit kept its file's ending. `pdf.py`, `errors.py` and `build.py` are LF. `test_pdf.py`, `README.md`, `Phases.md`, `ParserContract.md`, `API.md`, `Architecture.md`, `ReadmeClaims.md` and this log are CRLF, and `SystemAudit.md` is LF.
+
+### Processes
+
+- Servers 0, browsers 0. The distro started for four Linux runs and stopped through `wsl --terminate Ubuntu-24.04`. `wsl --list --verbose` showed it `Stopped`.
+- On Windows, each Python process ran in the foreground or as one background task until it exited: the `pytest` runs, the real-file runs, the probes and the price measurements. Every scratch script lived in the session's scratch folder, never the repo. The review ran through the Codex CLI in a read-only sandbox, three times.
+- Git was read-only: `status`, `diff`, `log`, `ls-files`, `show` and `archive` (the copy of `542e186` for the hash comparison).
+
+### Not verified
+
+- Work that pdfminer does and no counter prices. Each review pass found one more, so there may be others: the ranges of a cross-reference stream, an `/Encoding` with a long `/Differences` list, predefined Unicode maps loaded by name (one load each, cached per process). The phase-end Attacker should look. The child's 120 s kill is the last bound.
+- A single wall-clock or CPU limit in the child would bound all of these at once, where each price bounds one. That changes the API's kill, which `API.md` section 9 documents at 120 s, so it is Aryan's call and not made here.
+- The Linux speed of the Type 1 price and the stream-open price, and the cost of counting with every hook in place.
+- A file at the operator backstop: Z14a took 7.24 s here and 6.26, 6.8 and 12.9 s in earlier runs. All four are inside the 120 s kill, and none is under the 3 s the brief asks of N, I and O.
+- The 5-B3 glyph count (finding 5), and the 5-B4 `VmPeak` task.
+
+### Suggested commit
+
+`fix(parser): put a work budget on what pdfminer runs`, body `The interpreter and pdfminer's own parsers now spend from a work budget.`
+
+### Next action
+
+Aryan commits and pushes. Then 5-B3, stop text extraction at the cap, which starts with the glyph count of finding 5.

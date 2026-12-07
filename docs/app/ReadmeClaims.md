@@ -57,7 +57,7 @@ How each row was checked. **Copied**: the figure is the same string in the sourc
 
 | Claim | Source | Checked |
 |---|---|---|
-| After 5-B1: backend 1888 passed and 27 skipped on Windows, 1863 passed and 34 skipped on Linux (WSL2, Ubuntu 24.04) | docs/app/BuildLog.md (5-B1) | Run |
+| After 5-B2: backend 2000 passed and 27 skipped on Windows, 1975 passed and 34 skipped on Linux (WSL2, Ubuntu 24.04) | docs/app/BuildLog.md (5-B2) | Run |
 | ML 600 run and 72 skipped on a fresh clone, in WSL2 and in CI run 46416613332 | docs/ml/BuildLog.md (5-A3), `gh run view 46416613332` | Copied |
 | Backend 1788 passed and 27 skipped, frontend 179 passed, run on 25 November 2026 before any change in this part | `the two baseline runs of this part` | Run |
 | 1-R: backend 769 and frontend 68 | docs/app/BuildLog.md (1-R) | Copied |
@@ -105,7 +105,7 @@ How each row was checked. **Copied**: the figure is the same string in the sourc
 |---|---|
 | 46 categories, 41 from CUAD and 5 India extensions | `ml/configs/catalogue.json` holds 46 entries, 41 with an id that starts `cuad.` and 5 with `in.` |
 | Twelve font files | `git ls-files frontend/public/fonts` lists 12 `.woff2` files (and 3 license texts) |
-| 17,517 lines of Python in 84 source files, 20,128 in 66 test files (after 5-B1). After the 5-A review: 17,327 and 19,765. At 4-B.5: 17,298 and 19,356 | Physical lines, blank lines included, of the git-tracked `.py` files. A test file is one under `backend/tests/` or `ml/tests/`. Everything else is source |
+| 17,816 lines of Python in 84 source files, 20,691 in 66 test files (after 5-B2). After 5-B1: 17,517 and 20,128. After the 5-A review: 17,327 and 19,765. At 4-B.5: 17,298 and 19,356 | Physical lines, blank lines included, of the git-tracked `.py` files. A test file is one under `backend/tests/` or `ml/tests/`. Everything else is source |
 | 9,668 lines of TypeScript in 88 source files, 1,810 in 17 test files | The same count over git-tracked `.ts` and `.tsx` files. A test file is one that ends `.test.ts` or `.test.tsx` |
 | Frontend counts for 4-C1 (133) and 4-B (135) | `docs/app/Phases.md`, the 4-C1 and 4-B entries |
 

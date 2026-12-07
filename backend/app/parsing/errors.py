@@ -10,6 +10,24 @@ MAX_DECODED_CONTENT_BYTES = 8 * 1024 * 1024  # PDF page content and Form XObject
 # Every stream one PDF decodes, through every filter (5-B1): 7.85 times the most a real file
 # in data/ decodes, 3,206,448 bytes.
 MAX_DECODED_BYTES = 24 * 1024 * 1024
+# What the interpreter may run for one PDF (5-B2), against the most a real file in data/ runs.
+# Operators run from a content stream that ran before (a form drawn again, content shared by
+# pages): 24.2 times the real maximum, 1,032. Kept under the page limit, so a single page that
+# repeats a form meets this one first, and under 3 s for the file whose pages each run 30,000
+# operators from one shared stream (BuildLog 5-B2).
+MAX_REPLAYED_OPERATORS = 25_000
+# Operators run for one page, forms included: 4 times the densest real page, 12,304.
+MAX_PAGE_OPERATORS = 49_216
+# Every operator run, as a backstop: the densest real page times 100 pages, 3.56 times the most
+# one real file runs, 345,152.
+MAX_OPERATORS = 1_230_400
+# Do operators, each drawing a form or an image: 15 times the real maximum, 133.
+MAX_DRAWS = 2_000
+# The rest of pdfminer's Python work (object streams, Unicode maps, font programs and width
+# ranges, fonts built, resources set up and content streams opened at each draw), priced in
+# nanoseconds from the slowest input found for each kind of work: 3.95 times the most a real file
+# in data/ costs, 633,443,392.
+MAX_PRICED_NANOSECONDS = 2_500_000_000
 MAX_DOCX_PARAGRAPHS = 100_000  # w:p read from every part of a DOCX, empty ones included
 
 

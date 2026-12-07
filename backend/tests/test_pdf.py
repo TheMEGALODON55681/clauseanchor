@@ -16,7 +16,7 @@ from collections.abc import Callable
 import pdfminer
 import pdfplumber
 import pytest
-from pdfminer import pdftypes
+from pdfminer import pdfdocument, pdffont, pdfinterp, pdftypes
 from pdfminer.lzw import lzwdecode
 from pdfminer.pdfpage import PDFPage
 from pdfminer.pdftypes import PDFStream
@@ -29,14 +29,17 @@ from app.parsing.assemble import TextAssembler
 from app.parsing.detect import detect_type
 from app.parsing.errors import (
     MAX_DECODED_BYTES,
+    MAX_DRAWS,
+    MAX_PAGE_OPERATORS,
     MAX_PDF_PAGES,
+    MAX_PRICED_NANOSECONDS,
     ErrorCode,
     ParseError,
     WarningCode,
 )
 from app.parsing.model import ParsedDocument, ParseWarning
 from app.parsing.pdf import parse_pdf
-from tests.fixtures.build import PAGE_HEIGHT, PAGE_WIDTH, unmapped_pdf
+from tests.fixtures.build import PAGE_HEIGHT, PAGE_WIDTH, ascii85_pdf, unmapped_pdf
 
 SWEEP_MUTANTS = 300
 CHUNK = pdf_module._FLATE_CHUNK
@@ -836,7 +839,7 @@ def lzw_codes(*codes: int) -> bytes:
 # the longest entry, 3,839 spaces, repeated until the output is about 30 MB.
 LZW_BOMB = lzw_codes(256, 32, *range(258, 4096), *[4095] * 6000)
 PADDED_ROWS = (b"\x04" + bytes(1000)) * 2100  # PNG Paeth rows: 2.1 MB that pack to a few KB
-A85_BOMB = b"z" * (MAX_DECODED_BYTES // 16 + 1)  # each z is four zero bytes
+A85_BOMB = b"z" * (MAX_DECODED_BYTES // pdf_module._ASCII85_COST + 1)  # each z is 4 zero bytes
 
 
 @pytest.mark.parametrize(
@@ -844,19 +847,18 @@ A85_BOMB = b"z" * (MAX_DECODED_BYTES // 16 + 1)  # each z is four zero bytes
     [
         (b"/Filter /LZWDecode", LZW_BOMB, 3839),
         (b"/Filter /RunLengthDecode", b"\x81 " * 250_000, 128),
-        (b"/Filter /ASCII85Decode", A85_BOMB, 16 * len(A85_BOMB)),
         (
             b"/Filter /FlateDecode /DecodeParms << /Predictor 12 /Columns 1000 >>",
             zlib.compress(PADDED_ROWS, 9),
-            16 * (len(PADDED_ROWS) + 1000),
+            pdf_module._PNG_COST * (len(PADDED_ROWS) + 1000),
         ),
         (
             b"/Filter /FlateDecode /DecodeParms << /Predictor 12 /Columns 1000000000 >>",
             zlib.compress(b"\x00 "),
-            16 * (2 + 10**9),
+            pdf_module._PNG_COST * (2 + 10**9),
         ),
     ],
-    ids=["lzw", "runlength", "ascii85", "png_predictor", "png_columns"],
+    ids=["lzw", "runlength", "png_predictor", "png_columns"],
 )
 def test_each_decoder_stops_at_the_decode_budget(
     entries: bytes,
@@ -871,6 +873,15 @@ def test_each_decoder_stops_at_the_decode_budget(
     monkeypatch.setattr(pdf_module, "apply_png_predictor", refuse)
     pdf = xref_stream_pdf(PAGES | {4: pdf_stream(data, entries)}, {})
     assert refused_at_the_budget(pdf, spent) <= last
+
+
+def test_ascii85_stops_at_the_decode_budget(spent: list[int]) -> None:
+    """As page content this bomb would meet the 8 MiB content check first, since each z is four
+    bytes, so it is a ToUnicode map. The stage pays for what it reads before it runs."""
+    font = FONT[:-2] + b"/ToUnicode 6 0 R >>"
+    stream = pdf_stream(A85_BOMB, b"/Filter /ASCII85Decode")
+    pdf = xref_stream_pdf(PAGES | {5: font, 6: stream}, {})
+    assert refused_at_the_budget(pdf, spent) == pdf_module._ASCII85_COST * len(A85_BOMB)
 
 
 def pdfminer_flate(data: bytes) -> bytes:
@@ -1046,6 +1057,538 @@ def test_the_decoder_stands_in_for_the_one_in_the_pinned_pdfminer() -> None:
     assert pdfminer.__version__ == "20260107"
     assert PDFStream.decode is pdf_module._decode
     assert "decode" in PDFStream.get_data.__code__.co_names
+
+
+def test_thirty_pages_with_every_stream_in_ascii85_then_flate_parse_inside_the_budget(
+    spent: list[int],
+) -> None:
+    assert parse_pdf(ascii85_pdf(30)).page_count == 30
+    assert sum(spent) < MAX_DECODED_BYTES
+
+
+# parse_pdf: a work budget for interpretation (5-B2)
+
+
+@pytest.fixture
+def work(monkeypatch: pytest.MonkeyPatch) -> list[pdf_module._Work]:
+    """The interpreter's work on each file read, in order."""
+    made: list[pdf_module._Work] = []
+    real = pdf_module._Work
+
+    def record() -> pdf_module._Work:
+        made.append(real())
+        return made[-1]
+
+    monkeypatch.setattr(pdf_module, "_Work", record)
+    return made
+
+
+FORM = b"/Type /XObject /Subtype /Form /BBox [0 0 612 792]"
+IMAGE = pdf_stream(
+    b"\x00",
+    b"/Type /XObject /Subtype /Image /Width 1 /Height 1 /ColorSpace /DeviceGray"
+    b" /BitsPerComponent 8",
+)
+
+
+def glyphs(count: int) -> bytes:
+    """count one-glyph text runs, each placed on its own: 2 * count + 3 operators."""
+    runs = b"".join(b"1 0 0 1 %d %d Tm (x) Tj " % (i % 600, i % 790) for i in range(count))
+    return b"BT /F1 1 Tf " + runs + b"ET"
+
+
+def packed(data: bytes, entries: bytes = b"") -> bytes:
+    return pdf_stream(zlib.compress(data, 9), entries + b" /Filter /FlateDecode")
+
+
+def form(content: bytes, resources: bytes = b"/Font << /F1 5 0 R >>") -> bytes:
+    return packed(content, FORM + b" /Resources << " + resources + b" >>")
+
+
+def drawing_pdf(
+    content: bytes, fm1: bytes = IMAGE, pages: int = 1, contents: bytes = b"4 0 R"
+) -> bytes:
+    """pages pages that each run contents, the content stream 4 by default, which holds
+    content. fm1 is the XObject /Fm1, object 6."""
+    kids = b" ".join(b"%d 0 R" % (10 + n) for n in range(pages))
+    page = (
+        b"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents %s"
+        b" /Resources << /Font << /F1 5 0 R >> /XObject << /Fm1 6 0 R >> >> >>" % contents
+    )
+    tree = b"<< /Type /Pages /Kids [%s] /Count %d >>" % (kids, pages)
+    objects = {1: PAGES[1], 2: tree, 4: packed(content), 5: FONT, 6: fm1}
+    return xref_stream_pdf(objects | {10 + n: page for n in range(pages)}, {})
+
+
+# The content stream runs twice, and draws the form 3 times each run: 36 operators in all, 28
+# of them run again, and 6 draws.
+COUNTED_FORM = form(b"BT /F1 12 Tf 72 720 Td (Counted) Tj ET")
+COUNTED = drawing_pdf(b"/Fm1 Do /Fm1 Do /Fm1 Do\n", COUNTED_FORM, contents=b"[4 0 R 4 0 R]")
+
+
+LIMITS = {
+    "operators": "MAX_OPERATORS",
+    "page": "MAX_PAGE_OPERATORS",
+    "replayed": "MAX_REPLAYED_OPERATORS",
+    "draws": "MAX_DRAWS",
+}
+
+
+def counts(work: pdf_module._Work) -> dict[str, int]:
+    return {
+        "operators": work.operators,
+        "page": work.operators - work.page_start,
+        "replayed": work.replayed,
+        "draws": work.draws,
+    }
+
+
+def refused_at_a_work_limit(data: bytes, work: list[pdf_module._Work]) -> str:
+    """Parses data, checks it is refused at the first operator past one work limit with every
+    other count inside its own, and names that limit."""
+    with pytest.raises(ParseError) as exc:
+        parse_pdf(data)
+    assert exc.value.code == ErrorCode.TOO_MUCH_TEXT
+    assert pdf_module._work.get() is None  # the count ends with the file
+    reached = counts(work[-1])
+    limits = {name: getattr(pdf_module, constant) for name, constant in LIMITS.items()}
+    over = [name for name in limits if reached[name] > limits[name]]
+    assert len(over) == 1
+    assert reached[over[0]] == limits[over[0]] + 1
+    return over[0]
+
+
+def test_operators_runs_again_and_draws_are_counted_exactly(work: list[pdf_module._Work]) -> None:
+    parse_pdf(COUNTED)
+    assert counts(work[-1]) == {"operators": 36, "page": 36, "replayed": 28, "draws": 6}
+
+
+def test_the_last_operator_of_a_stream_counts_with_the_stream_that_follows(
+    work: list[pdf_module._Work],
+) -> None:
+    # pdfminer's lexer opens the next stream to see where a token with no byte after it ends, so
+    # the count is off by one at such a boundary. That is one operator in either direction.
+    bare = drawing_pdf(b"/Fm1 Do /Fm1 Do /Fm1 Do", COUNTED_FORM, contents=b"[4 0 R 4 0 R]")
+    parse_pdf(bare)
+    assert counts(work[-1]) == {"operators": 36, "page": 36, "replayed": 29, "draws": 6}
+
+
+@pytest.mark.parametrize(
+    ("limit", "count"),
+    [
+        ("MAX_OPERATORS", 36),
+        ("MAX_PAGE_OPERATORS", 36),
+        ("MAX_REPLAYED_OPERATORS", 28),
+        ("MAX_DRAWS", 6),
+    ],
+)
+def test_each_work_limit_passes_exactly_at_its_count(
+    limit: str, count: int, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(pdf_module, limit, count)
+    assert parse_pdf(COUNTED).page_count == 1
+    monkeypatch.setattr(pdf_module, limit, count - 1)
+    with pytest.raises(ParseError) as exc:
+        parse_pdf(COUNTED)
+    assert exc.value.code == ErrorCode.TOO_MUCH_TEXT
+
+
+def test_a_form_that_draws_itself_is_still_cut_off_and_its_text_read(
+    work: list[pdf_module._Work],
+) -> None:
+    # File H of the 5-0 probe. pdfminer refuses the inner draw, which is counted and runs nothing.
+    loop = form(b"/Fm1 Do", b"/XObject << /Fm1 6 0 R >>")
+    data = drawing_pdf(b"BT /F1 12 Tf 72 720 Td (Loop ends) Tj ET /Fm1 Do", loop)
+    assert parse_pdf(data).source_text == "Loop ends"
+    assert counts(work[-1]) == {"operators": 7, "page": 7, "replayed": 0, "draws": 2}
+
+
+@pytest.mark.parametrize(
+    ("build", "stopped"),
+    [
+        # file N of the 5-0 probe: one form of 200 glyphs, drawn 200 times
+        (lambda: drawing_pdf(b"/Fm1 Do " * 200, form(glyphs(200))), "replayed"),
+        # file O: 100 pages that share one content stream of 1,000 glyphs
+        (lambda: drawing_pdf(glyphs(1000), pages=100), "replayed"),
+        # one content stream listed 200 times in a page's contents
+        (lambda: drawing_pdf(glyphs(200), contents=b"[%s]" % (b"4 0 R " * 200)), "replayed"),
+        # the first page of file I: one page of unique operators past the page limit
+        (lambda: drawing_pdf(glyphs(MAX_PAGE_OPERATORS // 2)), "page"),
+        # an empty form, and an image, drawn past the draw limit
+        (lambda: drawing_pdf(b"/Fm1 Do " * (2 * MAX_DRAWS), form(b"")), "draws"),
+        (lambda: drawing_pdf(b"/Fm1 Do " * (2 * MAX_DRAWS)), "draws"),
+    ],
+    ids=[
+        "form_drawn_again",
+        "shared_by_pages",
+        "listed_again",
+        "dense_page",
+        "empty_form",
+        "image",
+    ],
+)
+def test_interpretation_stops_at_the_first_operator_past_a_work_limit(
+    build: Callable[[], bytes], stopped: str, work: list[pdf_module._Work]
+) -> None:
+    assert refused_at_a_work_limit(build(), work) == stopped
+
+
+def test_the_operator_backstop_stops_a_file_inside_every_other_limit(
+    work: list[pdf_module._Work], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # At its real size the backstop takes 1.23 million operators to reach, seconds in a test.
+    monkeypatch.setattr(pdf_module, "MAX_OPERATORS", 1000)
+    assert refused_at_a_work_limit(drawing_pdf(glyphs(600)), work) == "operators"
+
+
+def test_the_counting_parser_stands_in_for_the_one_in_the_pinned_pdfminer() -> None:
+    # _CountedParser relies on execute making its parser from the module's PDFContentParser, on
+    # fillfp opening each stream and on do_keyword seeing each operator. The exact count above
+    # fails if the last two move. Compare the three again before moving the pin.
+    assert pdfminer.__version__ == "20260107"
+    assert pdfinterp.PDFContentParser is pdf_module._CountedParser
+    assert "PDFContentParser" in pdfinterp.PDFPageInterpreter.execute.__code__.co_names
+
+
+def inline_outcome(parser: type, streams: list[bytes], target: bytes) -> object:
+    """What get_inline_data gives for streams, or the name of the error it raises."""
+    try:
+        return parser([PDFStream({}, data) for data in streams]).get_inline_data(0, target)
+    except Exception as error:
+        return type(error).__name__
+
+
+def inline_cases() -> list[tuple[list[bytes], bytes]]:
+    rng = random.Random(5)
+    cases: list[tuple[list[bytes], bytes]] = [
+        ([b"abc EI "], b"EI"),
+        ([b"abc EI\r\n EI "], b"EI"),
+        ([b"abc\r\nEI "], b"EI"),
+        ([b"EEI EIx EEI "], b"EI"),
+        ([b"E" * 5000 + b" EI "], b"EI"),  # past one buffer of the lexer
+        ([b"ab E", b"I cd EI "], b"EI"),  # data and the end mark cross a stream
+        ([b"abc~>def"], b"~>"),
+        ([b"abc~ >~> "], b"~>"),
+        ([b"EI"], b"EI"),  # the end mark is the last byte: no space after it
+        ([b"no end mark"], b"EI"),
+        ([b""], b"EI"),
+    ]
+    for _ in range(60):
+        marks = rng.choice([b"EI", b"~>"])
+        alphabet = marks + b" \r\nxE~>"
+        body = bytes(rng.choice(alphabet) for _ in range(rng.randrange(0, 9000)))
+        cases.append(([body[: len(body) // 2], body[len(body) // 2 :]], marks))
+    return cases
+
+
+@pytest.mark.parametrize(("streams", "target"), inline_cases())
+def test_inline_image_data_is_read_as_pdfminer_reads_it(
+    streams: list[bytes], target: bytes
+) -> None:
+    ours = inline_outcome(pdf_module._CountedParser, streams, target)
+    assert ours == inline_outcome(pdf_module.PDFContentParser, streams, target)
+
+
+def test_inline_image_data_of_false_ends_is_read_in_linear_time() -> None:
+    # A hang guard, not a timing. pdfminer's own takes 2.6 s for 400,000 of these bytes on
+    # Windows and four times that for twice as many, so over 30 s for this. This one takes 1 s.
+    data = b"E" * 1_500_000 + b" EI "
+    start = time.perf_counter()
+    assert pdf_module._CountedParser([PDFStream({}, data)]).get_inline_data(0)[1] == data[:-3]
+    assert time.perf_counter() - start < 10.0
+
+
+# parse_pdf: the rest of pdfminer's Python work, priced (5-B2)
+
+
+@pytest.fixture
+def charged(monkeypatch: pytest.MonkeyPatch) -> list[int]:
+    """Every price charged to the work count, in order."""
+    prices: list[int] = []
+    real = pdf_module._charge
+
+    def record(nanoseconds: int) -> None:
+        prices.append(nanoseconds)
+        real(nanoseconds)
+
+    monkeypatch.setattr(pdf_module, "_charge", record)
+    return prices
+
+
+def refused_at_the_price_limit(data: bytes, charged: list[int]) -> int:
+    """Parses data, checks it is refused at the first price that took the priced work past its
+    limit, with nothing charged after it, and returns that price."""
+    with pytest.raises(ParseError) as exc:
+        parse_pdf(data)
+    assert exc.value.code == ErrorCode.TOO_MUCH_TEXT
+    assert sum(charged[:-1]) <= MAX_PRICED_NANOSECONDS < sum(charged)
+    assert pdf_module._work.get() is None
+    return charged[-1]
+
+
+def bfchar(count: int) -> bytes:
+    """A Unicode map of count one-to-one entries, 100 to a block, 14 bytes an entry."""
+    blocks = (
+        b"%d beginbfchar\n" % len(chunk)
+        + b"".join(b"<%04X> <0041>\n" % (n % 65536) for n in chunk)
+        + b"endbfchar\n"
+        for chunk in (range(start, min(start + 100, count)) for start in range(0, count, 100))
+    )
+    return b"begincmap\n" + b"".join(blocks) + b"endcmap"
+
+
+def mapped_pdf(cmap: bytes, fonts: int = 1, content: bytes = PAGES[4]) -> bytes:
+    """One page whose fonts F1 to F<fonts> all take their Unicode map from cmap, object 6."""
+    names = b" ".join(b"/F%d %d 0 R" % (n + 1, 10 + n) for n in range(fonts))
+    page = PAGES[3].replace(b"/F1 5 0 R", names)
+    font = FONT[:-2] + b"/ToUnicode 6 0 R >>"
+    objects = PAGES | {3: page, 4: content, 6: packed(cmap)}
+    return xref_stream_pdf(objects | {10 + n: font for n in range(fonts)}, {})
+
+
+def test_a_unicode_map_is_priced_by_its_bytes_before_it_is_parsed(charged: list[int]) -> None:
+    cmap = bfchar(MAX_PRICED_NANOSECONDS // pdf_module._CMAP_NS // 14 + 1000)
+    price = pdf_module._CMAP_NS * len(cmap)
+    assert refused_at_the_price_limit(mapped_pdf(cmap), charged) == price
+
+
+def test_a_unicode_map_is_priced_again_for_each_font_built_from_it(charged: list[int]) -> None:
+    cmap = bfchar(5000)
+    price = pdf_module._CMAP_NS * len(cmap)
+    last = refused_at_the_price_limit(mapped_pdf(cmap, fonts=1000), charged)
+    assert last in (price, pdf_module._FONT_NS)
+    assert charged.count(price) <= MAX_PRICED_NANOSECONDS // price + 1
+
+
+@pytest.mark.parametrize(
+    "ranges",
+    [
+        b"1 beginbfrange <00000000> <FFFFFFFF> <0041> endbfrange",
+        b"1 begincidrange <00000000> <FFFFFFFF> 0 endcidrange",
+    ],
+    ids=["bfrange", "cidrange"],
+)
+def test_a_map_range_is_priced_by_its_entries_before_it_adds_them(
+    ranges: bytes, charged: list[int]
+) -> None:
+    cmap = b"begincmap " + ranges + b" endcmap"
+    price = pdf_module._RANGE_NS * 2**32
+    assert refused_at_the_price_limit(mapped_pdf(cmap), charged) == price
+
+
+def test_a_cid_range_pdfminer_skips_is_not_priced(charged: list[int]) -> None:
+    # The first bytes differ, so pdfminer skips the range, as it does one whose ends differ in
+    # length. Only the last four bytes of the others count.
+    skipped = b"1 begincidrange <0000000000> <0100000000> 0 endcidrange"
+    short = b"1 begincidrange <00> <0000000001> 0 endcidrange"
+    small = b"1 begincidrange <0100000000> <0100000009> 0 endcidrange"
+    cmap = b"begincmap " + skipped + b" " + short + b" " + small + b" endcmap"
+    assert parse_pdf(mapped_pdf(cmap)).page_count == 1
+    assert pdf_module._RANGE_NS * 10 in charged  # one charge for the keyword, the small range only
+
+
+def test_a_map_range_still_maps_the_text() -> None:
+    # A range given as an array adds no more entries than the array holds.
+    cmap = b"begincmap 2 beginbfrange <41> <41> <0042> <43> <FF> [<0044>] endbfrange endcmap"
+    content = pdf_stream(b"BT /F1 12 Tf 72 720 Td (AC) Tj ET")
+    assert parse_pdf(mapped_pdf(cmap, content=content)).source_text == "BD"
+
+
+def test_an_object_stream_is_priced_by_its_bytes_before_it_is_parsed(charged: list[int]) -> None:
+    head = b"2 0 3 %d " % (len(PAGES[2]) + 1)
+    padding = b"0 " * (MAX_PRICED_NANOSECONDS // pdf_module._OBJSTM_NS // 2 + 1)
+    data = head + PAGES[2] + b" " + PAGES[3] + b" " + padding
+    objstm = packed(data, b"/Type /ObjStm /N 2 /First %d" % len(head))
+    pdf = xref_stream_pdf({n: PAGES[n] for n in (1, 4, 5)} | {6: objstm}, {2: (6, 0), 3: (6, 1)})
+    assert refused_at_the_price_limit(pdf, charged) == pdf_module._OBJSTM_NS * len(data)
+
+
+def test_a_form_of_direct_fonts_is_priced_for_each_build_at_each_draw(
+    charged: list[int],
+) -> None:
+    fonts = b" ".join(b"/G%d %s" % (n, FONT) for n in range(100))
+    data = drawing_pdf(b"/Fm1 Do " * 1000, form(b"n", b"/Font << %s >>" % fonts))
+    last = refused_at_the_price_limit(data, charged)
+    assert last in (pdf_module._FONT_NS, pdf_module._RESOURCE_NS * 100)
+
+
+def test_a_form_of_many_resources_is_priced_for_them_at_each_draw(charged: list[int]) -> None:
+    spaces = b" ".join(b"/C%d /DeviceRGB" % n for n in range(10_000))
+    data = drawing_pdf(b"/Fm1 Do " * 1000, form(b"n", b"/ColorSpace << %s >>" % spaces))
+    assert refused_at_the_price_limit(data, charged) == pdf_module._RESOURCE_NS * 10_000
+
+
+def cid_pdf(widths: bytes) -> bytes:
+    """One page with a Type 0 font whose descendant holds widths, its /W or its /W2."""
+    descendant = (
+        b"<< /Type /Font /Subtype /CIDFontType2 /BaseFont /Probe /CIDSystemInfo"
+        b" << /Registry (Adobe) /Ordering (Identity) /Supplement 0 >> " + widths + b" >>"
+    )
+    font = (
+        b"<< /Type /Font /Subtype /Type0 /BaseFont /Probe /Encoding /Identity-H"
+        b" /DescendantFonts [" + descendant + b"] >>"
+    )
+    return xref_stream_pdf(PAGES | {5: font}, {})
+
+
+@pytest.mark.parametrize(
+    "widths",
+    [b"/W [0 4294967295 1000]", b"/W2 [0 4294967295 1000 0 880]"],
+    ids=["horizontal", "vertical"],
+)
+def test_a_width_range_is_priced_by_the_codes_it_names_before_it_adds_them(
+    widths: bytes, charged: list[int]
+) -> None:
+    assert refused_at_the_price_limit(cid_pdf(widths), charged) == pdf_module._RANGE_NS * 2**32
+
+
+def test_width_entries_are_counted_as_pdfminer_adds_them() -> None:
+    entries = pdf_module._range_entries
+    plain = [0, 10, 500, 11, [600, 700], 20, 29, 800]
+    assert entries(plain, 3) == len(pdffont.get_widths(plain)) == 11 + 2 + 10
+    vertical = [5, [10, 20, 30, 40, 50, 60], 8, 9, 700, 0, 880]
+    assert entries(vertical, 5) == len(pdffont.get_widths2(vertical)) == 2 + 2
+    assert entries([0, 4294967295, 1000, 0, 880], 5) == 2**32
+    assert entries([10, 5, 500], 3) == 0  # a range that runs backward adds none
+    assert entries([0.5, 10, 500], 3) == 0  # a range with an end that is no integer is skipped
+    assert entries(None, 3) == entries(7, 3) == 0
+
+
+def test_a_width_list_held_by_reference_is_priced_as_pdfminer_resolves_it() -> None:
+    # get_widths resolves each item of /W and get_widths2 leaves a reference as it is.
+    class Document:
+        def getobj(self, objid: int) -> list[int]:
+            return [10, 20, 30, 40, 50, 60]
+
+    reference = pdftypes.PDFObjRef(Document(), 12)  # type: ignore[arg-type]
+    assert pdf_module._range_entries([0, reference], 3) == len(pdffont.get_widths([0, reference]))
+    assert pdf_module._range_entries([0, reference], 3) == 6
+    assert pdf_module._range_entries([0, reference], 5) == len(pdffont.get_widths2([0, reference]))
+    assert pdf_module._range_entries([0, reference], 5) == 0
+
+
+def truetype_pdf(cmap: bytes) -> bytes:
+    """One page whose CID font has no Unicode map, so pdfminer reads one from an embedded
+    TrueType program that holds only this cmap subtable (Unicode, platform 0)."""
+    table = struct.pack(">HH", 0, 1) + struct.pack(">HHL", 0, 3, 12) + cmap
+    program = b"\x00\x01\x00\x00" + struct.pack(">HHHH", 1, 16, 0, 0)
+    program += struct.pack(">4sLLL", b"cmap", 0, 28, len(table)) + table
+    descriptor = (
+        b"<< /Type /FontDescriptor /FontName /Probe /Flags 4 /FontBBox [0 0 1000 1000]"
+        b" /ItalicAngle 0 /Ascent 800 /Descent -200 /CapHeight 700 /StemV 80 /FontFile2 6 0 R >>"
+    )
+    descendant = (
+        b"<< /Type /Font /Subtype /CIDFontType2 /BaseFont /Probe /FontDescriptor 7 0 R"
+        b" /CIDSystemInfo << /Registry (Adobe) /Ordering (Identity) /Supplement 0 >> >>"
+    )
+    font = (
+        b"<< /Type /Font /Subtype /Type0 /BaseFont /Probe /Encoding /Identity-H"
+        b" /DescendantFonts [" + descendant + b"] >>"
+    )
+    stream = packed(program, b"/Length1 %d" % len(program))
+    return xref_stream_pdf(PAGES | {5: font, 6: stream, 7: descriptor}, {})
+
+
+# One subtable of each format that pdfminer reads, each with at least 256 entries. Format 12 is one
+# group of every code and format 4 one segment of every code up to 0xFFFF. In formats 2, 6 and 10
+# the entries come from the data. Subtables and subheaders can share bytes, so that bounds nothing.
+TRUETYPE_CMAPS = {
+    "format_0": struct.pack(">HHH", 0, 262, 0) + bytes(256),
+    "format_2": struct.pack(">HHH", 2, 0, 0)
+    + bytes(512)
+    + struct.pack(">HHhH", 0, 300, 0, 2)
+    + bytes(600),
+    "format_4": struct.pack(">HHHHHHH", 4, 0, 0, 2, 0, 0, 0)
+    + struct.pack(">HHHhH", 0xFFFF, 0, 0, 0, 0),
+    "format_6": struct.pack(">HHHHH", 6, 0, 0, 0, 300) + bytes(600),
+    "format_10": struct.pack(">HHIIII", 10, 0, 0, 0, 0, 300) + bytes(600),
+    "format_12": struct.pack(">HHIII", 12, 0, 28, 0, 1) + struct.pack(">III", 0, 2**32 - 1, 0),
+}
+
+
+@pytest.mark.parametrize("cmap", list(TRUETYPE_CMAPS.values()), ids=list(TRUETYPE_CMAPS))
+def test_a_truetype_cmap_is_priced_for_each_entry_as_it_is_added(
+    cmap: bytes, charged: list[int], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    price = MAX_PRICED_NANOSECONDS // 100  # at the real price, a test would add a million
+    monkeypatch.setattr(pdf_module, "_RANGE_NS", price)
+    assert refused_at_the_price_limit(truetype_pdf(cmap), charged) == price
+    assert 90 < charged.count(price) < 110
+
+
+def test_a_resource_entry_pdfminer_does_not_read_is_not_priced(charged: list[int]) -> None:
+    # A form's resources hold 10,000 graphics states, which init_resources never reads.
+    states = b" ".join(b"/G%d << >>" % n for n in range(10_000))
+    content = b"BT /F1 12 Tf 72 720 Td (ok) Tj ET " + b"/Fm1 Do " * 20
+    data = drawing_pdf(content, form(b"n", b"/ExtGState << %s >>" % states))
+    assert parse_pdf(data).page_count == 1
+    assert max(charged) < pdf_module._RESOURCE_NS * 10_000
+
+
+def type1_pdf(program: bytes) -> bytes:
+    """One page whose font is a Type 1 with no /Encoding, so pdfminer reads it from program."""
+    font = b"<< /Type /Font /Subtype /Type1 /BaseFont /Probe /FontDescriptor 7 0 R >>"
+    descriptor = (
+        b"<< /Type /FontDescriptor /FontName /Probe /Flags 32 /FontBBox [0 0 1000 1000]"
+        b" /ItalicAngle 0 /Ascent 800 /Descent -200 /CapHeight 700 /StemV 80 /FontFile 6 0 R >>"
+    )
+    stream = packed(program, b"/Length1 %d" % len(program))
+    return xref_stream_pdf(PAGES | {5: font, 6: stream, 7: descriptor}, {})
+
+
+def test_a_type1_program_is_priced_by_its_bytes_before_it_is_parsed(charged: list[int]) -> None:
+    program = b"[]" * (MAX_PRICED_NANOSECONDS // pdf_module._TYPE1_NS // 2 + 1000)
+    price = pdf_module._TYPE1_NS * len(program)
+    assert refused_at_the_price_limit(type1_pdf(program), charged) == price
+
+
+def test_each_content_stream_opened_is_priced(
+    charged: list[int], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # Streams of one blank each hold no operator, so only their opening costs anything.
+    price = MAX_PRICED_NANOSECONDS // 4
+    monkeypatch.setattr(pdf_module, "_OPEN_NS", price)
+    contents = b"[" + b" ".join(b"%d 0 R" % (20 + n) for n in range(10)) + b"]"
+    blanks = {20 + n: pdf_stream(b" ") for n in range(10)}
+    data = xref_stream_pdf(PAGES | {3: PAGES[3].replace(b"4 0 R", contents)} | blanks, {})
+    assert refused_at_the_price_limit(data, charged) == price
+    assert charged.count(price) == 4  # the fourth takes the font and resources past the limit
+
+
+def test_priced_work_spent_where_pdfplumber_drops_the_error_still_refuses(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # pdfplumber drops any error it meets while it reads the metadata. Later charges would raise
+    # again, but a file need not make one, so the read checks the count when it ends.
+    spent = pdf_module._Work(nanoseconds=MAX_PRICED_NANOSECONDS + 1)
+    monkeypatch.setattr(pdf_module, "_Work", lambda: spent)
+    monkeypatch.setattr(pdf_module, "_charge", lambda nanoseconds: None)
+    with pytest.raises(ParseError) as exc:
+        parse_pdf(xref_stream_pdf(PAGES, {}))
+    assert exc.value.code == ErrorCode.TOO_MUCH_TEXT
+
+
+def test_the_priced_steps_stand_in_for_the_ones_in_the_pinned_pdfminer() -> None:
+    # Each relies on pdfminer.six 20260107 calling it from these places. Check them again before
+    # moving the pin.
+    assert pdfminer.__version__ == "20260107"
+    assert pdffont.CMapParser is pdf_module._PricedCMapParser
+    assert pdffont.TrueTypeFont is pdf_module._PricedTrueTypeFont
+    assert "TrueTypeFont" in pdffont.PDFCIDFont.__init__.__code__.co_names
+    parsers = {f"parse_cmap_format_{number}" for number in (0, 2, 4, 6, 10, 12)}
+    assert parsers <= set(pdf_module.TrueTypeFont.create_unicode_map.__code__.co_names)
+    assert pdffont.Type1FontHeaderParser is pdf_module._PricedType1Parser
+    assert "Type1FontHeaderParser" in pdffont.PDFType1Font.__init__.__code__.co_names
+    assert {"get_widths", "get_widths2"} <= set(pdffont.PDFCIDFont.__init__.__code__.co_names)
+    assert "get_font" in pdf_module._build_font.__code__.co_names  # a Type 0 font builds its child
+    for font in (pdffont.PDFSimpleFont, pdffont.PDFCIDFont):
+        assert "CMapParser" in font.__init__.__code__.co_names
+    assert pdfdocument.PDFStreamParser is pdf_module._PricedStreamParser
+    for method in (pdfdocument.PDFDocument._get_objects, pdfdocument.PDFXRefFallback.load):
+        assert "PDFStreamParser" in method.__code__.co_names
+    assert pdfinterp.PDFResourceManager.get_font is pdf_module._get_font
+    assert "_cached_fonts" in pdf_module._build_font.__code__.co_names
+    assert pdfinterp.PDFPageInterpreter.init_resources is pdf_module._init_resources
 
 
 # parse_pdf: errors (A1)

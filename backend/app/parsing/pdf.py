@@ -6,17 +6,22 @@ import re
 import statistics
 import zlib
 from bisect import bisect_left, bisect_right
-from collections.abc import Iterator
+from collections.abc import Callable, Iterable, Iterator, Mapping
 from contextvars import ContextVar
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from itertools import accumulate, chain, groupby, islice, pairwise
-from typing import Literal
+from typing import BinaryIO, Literal
 
 import pdfplumber
+from pdfminer import pdfdocument, pdffont, pdfinterp
 from pdfminer.ascii85 import ascii85decode, asciihexdecode
+from pdfminer.cmapdb import CMapParser
 from pdfminer.pdfdocument import PDFPasswordIncorrect
 from pdfminer.pdfexceptions import PDFNotImplementedError
+from pdfminer.pdffont import PDFFont, TrueTypeFont, Type1FontHeaderParser
+from pdfminer.pdfinterp import PDFContentParser, PDFPageInterpreter, PDFResourceManager
 from pdfminer.pdfpage import PDFPage
+from pdfminer.pdfparser import PDFStreamParser
 from pdfminer.pdftypes import (
     LITERALS_ASCII85_DECODE,
     LITERALS_ASCIIHEX_DECODE,
@@ -30,9 +35,11 @@ from pdfminer.pdftypes import (
     PDFStream,
     int_value,
     resolve1,
+    stream_value,
 )
 from pdfminer.psexceptions import PSException
-from pdfminer.utils import apply_png_predictor, apply_tiff_predictor
+from pdfminer.psparser import KWD, PSKeyword
+from pdfminer.utils import apply_png_predictor, apply_tiff_predictor, choplist, nunpack
 from pdfplumber.page import Page
 from pdfplumber.utils.exceptions import MalformedPDFException, PdfminerException
 
@@ -41,7 +48,12 @@ from app.parsing.detect import pdf_start
 from app.parsing.errors import (
     MAX_DECODED_BYTES,
     MAX_DECODED_CONTENT_BYTES,
+    MAX_DRAWS,
+    MAX_OPERATORS,
+    MAX_PAGE_OPERATORS,
     MAX_PDF_PAGES,
+    MAX_PRICED_NANOSECONDS,
+    MAX_REPLAYED_OPERATORS,
     ErrorCode,
     ParseError,
     WarningCode,
@@ -126,10 +138,25 @@ _UNMAPPED = re.compile(r"\(cid:\d+\)")
 _FLATE_CHUNK = 64 * 1024  # bytes of Flate output read per step while measuring a stream (A11)
 _GROWING_FILTERS = (*LITERALS_FLATE_DECODE, *LITERALS_LZW_DECODE, *LITERALS_RUNLENGTH_DECODE)
 
-# 5-B1: a filter stage written in pure Python (LZW, RunLength, ASCII85 and the predictors) pays
-# this many budget bytes for each byte it reads, before it runs, so it reads 1.5 MiB at most.
-# The slowest, LZW on clear codes, takes 0.5 s a MiB, so no stage runs much past 0.75 s.
-_PYTHON_COST = 16
+# 5-B1 and 5-B2: a filter stage written in pure Python pays budget bytes for each byte it reads,
+# before it runs: 32 times its seconds per MiB on its worst input, rounded up (BuildLog 5-B2).
+# It then reads 24 MiB / cost at most, so no stage runs much past 0.75 s.
+_LZW_COST = 16  # clear codes
+_PNG_COST = 12  # Paeth rows
+_ASCII85_COST = 6  # five-character groups
+_RUNLENGTH_COST = 4  # one-byte runs
+_TIFF_COST = 4
+# 5-B2: the Python work pdfminer does outside the content operators, priced in nanoseconds
+# from its slowest measured input (BuildLog 5-B2) and charged before it runs. Per byte parsed:
+_CMAP_NS = 3920  # a ToUnicode or encoding map, each time a font is built from it
+_OBJSTM_NS = 4492  # an object stream, each time it is parsed
+_TYPE1_NS = 5200  # the program of a Type 1 font with no encoding, each time the font is built
+# Per item:
+_RANGE_NS = 1630  # an entry a range adds, to a map or to the widths of a font
+_FONT_NS = 121_000  # a font built
+_RESOURCE_NS = 623  # a resource entry set up for a page or a form, at each draw
+_OPEN_NS = 100_000  # a content stream opened, for a page, a list of streams or a form drawn
+_RESOURCE_KEYS = ("Font", "ColorSpace", "ProcSet", "XObject")  # the ones init_resources reads
 _IMAGE_FILTERS = (
     *LITERALS_CCITTFAX_DECODE,
     *LITERALS_DCT_DECODE,
@@ -292,7 +319,7 @@ def _lzw(data: bytes) -> bytes:
     clear code and copies the whole table into a debug call at every code: 225 KB of clear
     codes took 10 s, and 62 KB of one-byte codes 6 s, for next to no output. Entries past the
     4,096 a code can reach are not kept, where pdfminer keeps adding them."""
-    _spend(_PYTHON_COST * len(data))
+    _spend(_LZW_COST * len(data))
     out = bytearray()
     table: list[bytes] = []
     previous = b""
@@ -333,7 +360,7 @@ def _runlength(data: bytes) -> bytes:
     """What pdfminer's rldecode makes of data, spent run by run. pdfminer builds the output as
     a list of ints, 8 bytes each. A run cut short by the end of the data keeps what is there,
     where pdfminer raises."""
-    _spend(_PYTHON_COST * len(data))
+    _spend(_RUNLENGTH_COST * len(data))
     out = bytearray()
     index = 0
     while index < len(data) and data[index] != 128:
@@ -351,17 +378,18 @@ def _runlength(data: bytes) -> bytes:
 
 def _predict(params: dict[str, object], data: bytes) -> bytes:
     """pdfminer's predictor step. Both predictors loop in pure Python, and the PNG one first
-    builds a list of Columns entries, so the step pays for both before it runs."""
+    builds a list of Columns entries, so it pays for both before it runs."""
     predictor = int_value(params["Predictor"])
     if predictor == 1:
         return data
     colors = int_value(params.get("Colors", 1))
     columns = int_value(params.get("Columns", 1))
     bits = int_value(params.get("BitsPerComponent", 8))
-    _spend(_PYTHON_COST * (len(data) + max(columns, 0)))
     if predictor == 2:
+        _spend(_TIFF_COST * len(data))
         return apply_tiff_predictor(colors, columns, bits, data)
     if predictor >= 10:
+        _spend(_PNG_COST * (len(data) + max(columns, 0)))
         return apply_png_predictor(predictor, colors, columns, bits, data)
     raise PDFNotImplementedError
 
@@ -384,7 +412,7 @@ def _decode(self: PDFStream) -> None:
         elif name in LITERALS_RUNLENGTH_DECODE:
             data = _runlength(data)
         elif name in LITERALS_ASCII85_DECODE:
-            _spend(_PYTHON_COST * len(data))
+            _spend(_ASCII85_COST * len(data))
             data = ascii85decode(data)
         elif name in LITERALS_ASCIIHEX_DECODE:
             data = asciihexdecode(data)
@@ -397,6 +425,252 @@ def _decode(self: PDFStream) -> None:
 
 
 PDFStream.decode = _decode
+
+
+@dataclass(slots=True)
+class _Work:
+    """What the interpreter has run so far for the file _read is reading (5-B2)."""
+
+    ran: set[int] = field(default_factory=set)  # every content stream run at least once
+    operators: int = 0
+    page_start: int = 0  # operators when the page being read began
+    replayed: int = 0  # run from a stream in ran, so the same bytes again
+    draws: int = 0  # Do, which draws a form or an image
+    nanoseconds: int = 0  # the priced work outside the operators
+
+
+_work: ContextVar[_Work | None] = ContextVar("work", default=None)
+_DO = KWD(b"Do")
+
+
+def _charge(nanoseconds: int) -> None:
+    """Adds priced work to the count of the file being read, and stops it past the limit."""
+    work = _work.get()
+    if work is not None:
+        work.nanoseconds += nanoseconds
+        if work.nanoseconds > MAX_PRICED_NANOSECONDS:
+            raise ParseError(ErrorCode.TOO_MUCH_TEXT)
+
+
+class _CountedParser(PDFContentParser):
+    """Takes the place of PDFContentParser in PDFPageInterpreter.execute of pdfminer.six
+    20260107, the pinned version, which runs page content and every form each time it is
+    drawn. Counts each operator before the interpreter runs it, and prices each stream opened
+    (5-B2). The lexer opens the next stream to see where a token with no byte after it ends, so
+    that last operator counts as run again, or not, with the stream that follows: the count of
+    runs again is off by one at such a boundary, in either direction. A file can hide one
+    operator of each stream that way, but that operator still counts toward the page and file
+    totals, and the stream is still priced as an open."""
+
+    replaying = False
+
+    def get_inline_data(self, pos: int, target: bytes = b"EI") -> tuple[int, bytes]:
+        """PDFContentParser.get_inline_data of the pinned pdfminer with the data kept in a
+        bytearray. pdfminer appends to a bytes object, which copies all of it at each append:
+        400,000 bytes that each start a false end took 2.6 s, and the time grows with the
+        square of the length (BuildLog 5-B2)."""
+        self.seek(pos)
+        i = 0
+        data = bytearray()
+        while i <= len(target):
+            self.fillbuf()
+            if i:
+                c = self.buf[self.charpos : self.charpos + 1]
+                data += c
+                self.charpos += 1
+                if (len(target) <= i and c.isspace()) or (
+                    i < len(target) and c == target[i : i + 1]
+                ):
+                    i += 1
+                else:
+                    i = 0
+            else:
+                try:
+                    j = self.buf.index(target[0], self.charpos)
+                    data += self.buf[self.charpos : j + 1]
+                    self.charpos = j + 1
+                    i = 1
+                except ValueError:
+                    data += self.buf[self.charpos :]
+                    self.charpos = len(self.buf)
+        return pos, re.sub(rb"(\x0d\x0a|[\x0d\x0a])$", b"", bytes(data[: -(len(target) + 1)]))
+
+    def fillfp(self) -> bool:
+        opened = super().fillfp()
+        work = _work.get()
+        if opened and work is not None:
+            objid = stream_value(self.streams[self.istream - 1]).objid  # never None in execute
+            self.replaying = objid in work.ran
+            work.ran.add(objid)
+            _charge(_OPEN_NS)  # operators alone miss a list of streams that hold none
+        return opened
+
+    def do_keyword(self, pos: int, token: PSKeyword) -> None:
+        work = _work.get()
+        if work is not None:
+            work.operators += 1
+            work.replayed += self.replaying
+            work.draws += token is _DO
+            if (
+                work.operators > MAX_OPERATORS
+                or work.operators - work.page_start > MAX_PAGE_OPERATORS
+                or work.replayed > MAX_REPLAYED_OPERATORS
+                or work.draws > MAX_DRAWS
+            ):
+                raise ParseError(ErrorCode.TOO_MUCH_TEXT)
+        super().do_keyword(pos, token)
+
+
+pdfinterp.PDFContentParser = _CountedParser  # type: ignore[misc]
+
+
+class _PricedCMapParser(CMapParser):
+    """Takes the place of CMapParser in pdffont of pdfminer.six 20260107, the pinned version,
+    which parses a font's ToUnicode map or embedded encoding each time it builds the font. The
+    parse pays for the bytes it reads before it runs, and a range pays for the entries it adds
+    before it adds them: one short line can name four billion codes (5-B2)."""
+
+    def run(self) -> None:
+        _charge(_CMAP_NS * len(self.fp.getbuffer()))  # fp is the BytesIO pdffont made
+        super().run()
+
+    def do_keyword(self, pos: int, token: PSKeyword) -> None:
+        cid = token is self.KEYWORD_ENDCIDRANGE
+        if (cid or token is self.KEYWORD_ENDBFRANGE) and self._in_cmap:  # else it is ignored
+            entries = 0
+            for start, end, code in choplist(3, [obj for _, obj in self.curstack]):
+                if not (
+                    isinstance(start, bytes) and isinstance(end, bytes) and len(start) == len(end)
+                ):
+                    continue  # pdfminer skips it
+                if cid:  # it counts from the last four bytes, and skips a range whose rest differs
+                    if start[:-4] != end[:-4] or not isinstance(code, int):
+                        continue
+                    span = nunpack(end[-4:]) - nunpack(start[-4:]) + 1
+                else:
+                    span = nunpack(end) - nunpack(start) + 1
+                    span = min(span, len(code)) if isinstance(code, list) else span
+                entries += max(span, 0)
+            _charge(_RANGE_NS * entries)
+        super().do_keyword(pos, token)
+
+
+pdffont.CMapParser = _PricedCMapParser  # type: ignore[misc]
+
+
+class _PricedStreamParser(PDFStreamParser):
+    """Takes the place of PDFStreamParser in pdfdocument of pdfminer.six 20260107, which parses a
+    whole object stream the first time it reads an object from it, and again when it rebuilds a
+    broken cross-reference table. Each parse pays for the bytes before it runs (5-B2)."""
+
+    def __init__(self, data: bytes) -> None:
+        _charge(_OBJSTM_NS * len(data))
+        super().__init__(data)
+
+
+pdfdocument.PDFStreamParser = _PricedStreamParser  # type: ignore[misc]
+
+
+class _PricedType1Parser(Type1FontHeaderParser):
+    """Takes the place of Type1FontHeaderParser in pdffont of pdfminer.six 20260107, which reads
+    the encoding out of the program of a Type 1 font with no /Encoding each time it builds the
+    font, and reads all of it. The parse pays for the bytes before it runs (5-B2)."""
+
+    def get_encoding(self) -> dict[int, str]:
+        _charge(_TYPE1_NS * len(self.fp.getbuffer()))  # fp is the BytesIO pdffont made
+        return super().get_encoding()
+
+
+pdffont.Type1FontHeaderParser = _PricedType1Parser  # type: ignore[misc]
+
+
+class _PricedEntries:
+    """The code to glyph table that a TrueType cmap parse fills, charging for each entry set."""
+
+    def __init__(self, entries: dict[int, int]) -> None:
+        self.entries = entries
+
+    def __setitem__(self, code: int, glyph: int) -> None:
+        _charge(_RANGE_NS)
+        self.entries[code] = glyph
+
+    def update(self, pairs: Iterable[tuple[int, int]]) -> None:
+        for code, glyph in pairs:
+            self[code] = glyph
+
+
+def _priced_entries(parse: Callable[..., None]) -> Callable[..., None]:
+    def priced(self: TrueTypeFont, fp: BinaryIO, char2gid: dict[int, int]) -> None:
+        parse(self, fp, _PricedEntries(char2gid))
+
+    return priced
+
+
+class _PricedTrueTypeFont(TrueTypeFont):
+    """Takes the place of TrueTypeFont in pdffont of pdfminer.six 20260107, whose cmap parse of
+    an embedded font program runs each time a CID font with no ToUnicode map is built. Format 12
+    names a range of up to four billion codes in 12 bytes, and format 4 up to 65,536 codes in each
+    of 32,767 segments. Every other format reads its entries from the data, but subtables and
+    subheaders can point at the same bytes, so each adds many times what the data holds. Each
+    entry pays as it is added (5-B2)."""
+
+    parse_cmap_format_0 = _priced_entries(TrueTypeFont.parse_cmap_format_0)
+    parse_cmap_format_2 = _priced_entries(TrueTypeFont.parse_cmap_format_2)
+    parse_cmap_format_4 = _priced_entries(TrueTypeFont.parse_cmap_format_4)
+    parse_cmap_format_6 = _priced_entries(TrueTypeFont.parse_cmap_format_6)
+    parse_cmap_format_10 = _priced_entries(TrueTypeFont.parse_cmap_format_10)
+    parse_cmap_format_12 = _priced_entries(TrueTypeFont.parse_cmap_format_12)
+
+
+pdffont.TrueTypeFont = _PricedTrueTypeFont  # type: ignore[misc]
+_build_font = PDFResourceManager.get_font
+_set_up = PDFPageInterpreter.init_resources
+
+
+def _range_entries(widths: object, size: int) -> int:
+    """What get_widths (size 3) or get_widths2 (size 5) of pdfminer.six 20260107 adds for the /W
+    or /W2 of a CID font: an entry for each code in a range, and for each width in a list."""
+    entries, numbers = 0, []
+    items = resolve1(widths)
+    for item in items if isinstance(items, list) else ():
+        item = resolve1(item) if size == 3 else item  # get_widths2 leaves a reference as it is
+        if isinstance(item, list):
+            if numbers:
+                entries += len(item) // (size - 2)  # a width, or a width and a position pair
+                numbers = []
+        elif isinstance(item, int | float):
+            numbers.append(item)
+            if len(numbers) == size:
+                if isinstance(numbers[0], int) and isinstance(numbers[1], int):
+                    entries += max(numbers[1] - numbers[0] + 1, 0)
+                numbers = []
+    return entries
+
+
+def _get_font(self: PDFResourceManager, objid: object, spec: Mapping[str, object]) -> PDFFont:
+    """Stands in for PDFResourceManager.get_font of pdfminer.six 20260107, which keeps a font it
+    built from an indirect object, but builds one given as a direct dictionary again each time
+    the resources that hold it are set up. Each build pays before it runs, and a CID font pays
+    for the codes its width ranges name: `[0 2147483647 1000]` is two billion entries (5-B2)."""
+    if not (objid and objid in self._cached_fonts):
+        _charge(_FONT_NS)
+        _charge(_RANGE_NS * (_range_entries(spec.get("W"), 3) + _range_entries(spec.get("W2"), 5)))
+    return _build_font(self, objid, spec)
+
+
+def _init_resources(self: PDFPageInterpreter, resources: dict[object, object]) -> None:
+    """Stands in for PDFPageInterpreter.init_resources of pdfminer.six 20260107, which sets up
+    the fonts, colour spaces, procedure sets and XObjects of a page's or a form's resources each
+    time it is drawn, and reads no other entry. Those entries pay before they are set up (5-B2)."""
+    found = resolve1(resources)
+    if isinstance(found, dict):
+        walked = (resolve1(found.get(key)) for key in _RESOURCE_KEYS)
+        _charge(_RESOURCE_NS * sum(len(v) for v in walked if isinstance(v, dict | list)))
+    _set_up(self, resources)
+
+
+PDFResourceManager.get_font = _get_font  # type: ignore[method-assign]
+PDFPageInterpreter.init_resources = _init_resources  # type: ignore[method-assign]
 
 
 def _has_annotation_text(annots: object) -> bool:
@@ -416,6 +690,9 @@ def _has_annotation_text(annots: object) -> bool:
 
 
 def _page(page: Page) -> _Page:
+    work = _work.get()
+    if work is not None:  # every operator of the page runs inside this call
+        work.page_start = work.operators
     width, height = float(page.width), float(page.height)
     covered = sum(
         max(0.0, min(image["x1"], width) - max(image["x0"], 0.0))
@@ -440,6 +717,8 @@ def _read(data: bytes) -> tuple[list[_Page], bool]:
     are caught. The page count and the content budget are settled before any text is read, and
     every stream decoded on the way spends from one decode budget (5-B1)."""
     budget = _decode_left.set(MAX_DECODED_BYTES)
+    work = _Work()
+    counting = _work.set(work)
     try:
         pdf = pdfplumber.open(io.BytesIO(data[max(pdf_start(data), 0) :]))
         sources = list(islice(PDFPage.create_pages(pdf.doc), MAX_PDF_PAGES + 1))
@@ -456,8 +735,9 @@ def _read(data: bytes) -> tuple[list[_Page], bool]:
         # 120,000-page file took 22 s to be refused). The stream is ours and needs no closing.
         pdf.close()
         # pdfplumber drops any error it meets while it reads the document information, so a
-        # budget spent there raises nothing until here.
-        if (_decode_left.get() or 0) < 0:
+        # budget spent there raises nothing until here. The priced work stays over its limit
+        # once it is, so a later charge would raise again, but the file need not make one.
+        if (_decode_left.get() or 0) < 0 or work.nanoseconds > MAX_PRICED_NANOSECONDS:
             raise ParseError(ErrorCode.TOO_MUCH_TEXT)
         return read
     except PdfminerException as error:
@@ -473,6 +753,7 @@ def _read(data: bytes) -> tuple[list[_Page], bool]:
     except _LIBRARY_ERRORS:
         raise ParseError(ErrorCode.MALFORMED_FILE) from None
     finally:
+        _work.reset(counting)
         _decode_left.reset(budget)
 
 

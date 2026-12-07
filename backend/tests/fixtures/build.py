@@ -16,7 +16,7 @@ import reportlab
 from PIL import Image
 from reportlab.lib.pdfencrypt import StandardEncryption
 from reportlab.lib.utils import ImageReader
-from reportlab.pdfbase import pdfmetrics
+from reportlab.pdfbase import pdfdoc, pdfmetrics
 from reportlab.pdfbase.ttfonts import TTFont
 from reportlab.pdfgen.canvas import Canvas
 
@@ -540,6 +540,26 @@ def list_pdf(*lines: str) -> bytes:
     """One page of lines at one left edge and one pitch. Nothing in the geometry separates them,
     so only a list marker can start a block."""
     return _pdf(lambda c: _vera_rows(c, [(72, line) for line in lines]))
+
+
+def ascii85_pdf(pages: int) -> bytes:
+    """pages pages of 60 rows of text in the four Vera fonts, which reportlab embeds with a
+    font program and a Unicode map each. Every stream is written ASCII85 then Flate, the
+    filters reportlab gives page content when it compresses."""
+    folder = os.path.join(os.path.dirname(reportlab.__file__), "fonts")
+    fonts = ["Vera", "VeraBd", "VeraIt", "VeraBI"]
+    for font in fonts:
+        pdfmetrics.registerFont(TTFont(font, os.path.join(folder, f"{font}.ttf")))
+
+    def draw(c: Canvas) -> None:
+        c._doc.defaultStreamFilters = [pdfdoc.PDFBase85Encode, pdfdoc.PDFZCompress]
+        for page in range(pages):
+            for row in range(60):
+                line = f"{page + 1}.{row + 1} The Supplier shall keep the records for the term"
+                _text(c, 72, 60 + 11 * row, line + " of this Agreement.", fonts[row % 4], 9)
+            c.showPage()
+
+    return _pdf(draw)
 
 
 def unmapped_pdf(*pages: tuple[int, int]) -> bytes:
