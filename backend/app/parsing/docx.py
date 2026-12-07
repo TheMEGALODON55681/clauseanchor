@@ -22,6 +22,7 @@ from lxml import etree
 from app.parsing.assemble import TextAssembler
 from app.parsing.errors import (
     MAX_ARCHIVE_BYTES,
+    MAX_DOCX_MEMBERS,
     MAX_DOCX_PARAGRAPHS,
     MAX_DOCX_XML_BYTES,
     MAX_TEXT_CHARS,
@@ -405,6 +406,8 @@ def _unpack(data: bytes) -> io.BytesIO:
             for member in members
         ):
             raise ParseError(ErrorCode.ARCHIVE_UNSAFE)
+        if len(members) > MAX_DOCX_MEMBERS:
+            raise ParseError(ErrorCode.TOO_MUCH_TEXT)
         total = markup = 0
         for member in members:
             with source.open(member) as reader, stored.open(member.filename, "w") as writer:

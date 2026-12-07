@@ -25,8 +25,8 @@ MAX_OPERATORS = 1_230_400
 MAX_DRAWS = 2_000
 # The rest of pdfminer's Python work (object streams, Unicode maps, font programs and width
 # ranges, fonts built, resources set up and content streams opened at each draw), priced in
-# nanoseconds from the slowest input found for each kind of work: 3.95 times the most a real file
-# in data/ costs, 633,443,392.
+# nanoseconds from the slowest input found for each kind of work: 3.83 times the most a real file
+# in data/ costs, 652,382,092.
 MAX_PRICED_NANOSECONDS = 2_500_000_000
 # Glyphs, counted as the interpreter draws them (5-B3). The text of a glyph that is not
 # whitespace reaches source_text, so a file stops once that passes MAX_TEXT_CHARS. Spaces and
@@ -40,6 +40,10 @@ MAX_DOCX_PARAGRAPHS = 100_000  # w:p read from every part of a DOCX, empty ones 
 # All the XML of one DOCX together (5-B3): 18.7 times the most a real file in data/ holds, 898,646
 # bytes. python-docx builds the whole tree of a part before any of its text can be counted.
 MAX_DOCX_XML_BYTES = 16 * 1024 * 1024
+# Members of one DOCX package (5-B review): 27 times the most a real file in data/ holds, 37.
+# python-docx searches a list of the parts it has seen for every relationship it follows, so its
+# time grows with parts times relationships.
+MAX_DOCX_MEMBERS = 1_000
 
 
 class ErrorCode(StrEnum):

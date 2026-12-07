@@ -12,6 +12,7 @@ import time
 import zipfile
 import zlib
 from collections.abc import Callable
+from itertools import accumulate
 
 import pdfminer
 import pdfplumber
@@ -20,9 +21,11 @@ from pdfminer import pdfdocument, pdffont, pdfinterp, pdftypes
 from pdfminer.converter import PDFLayoutAnalyzer, PDFPageAggregator
 from pdfminer.lzw import lzwdecode
 from pdfminer.pdfpage import PDFPage
-from pdfminer.pdftypes import PDFStream
+from pdfminer.pdfparser import PDFParser
+from pdfminer.pdftypes import PDFObjRef, PDFStream, resolve1
 from pdfminer.psparser import LIT
 from pdfminer.runlength import rldecode
+from pdfplumber import page as plumber_page
 from pdfplumber.page import Page, PDFPageAggregatorWithMarkedContent
 
 from app.parsing import pdf as pdf_module
@@ -41,7 +44,7 @@ from app.parsing.errors import (
 )
 from app.parsing.model import ParsedDocument, ParseWarning
 from app.parsing.pdf import parse_pdf
-from tests.fixtures.build import PAGE_HEIGHT, PAGE_WIDTH, ascii85_pdf, unmapped_pdf
+from tests.fixtures.build import PAGE_HEIGHT, PAGE_WIDTH, _raw_pdf, ascii85_pdf, unmapped_pdf
 
 SWEEP_MUTANTS = 300
 CHUNK = pdf_module._FLATE_CHUNK
@@ -747,19 +750,24 @@ def xref_stream_pdf(
     return bytes(out)
 
 
-@pytest.fixture(scope="module")
-def bomb() -> bytes:
-    """An object stream that holds objects 2 and 3 of PAGES, then BOMB_BYTES spaces, as the
-    Flate stream object 6. Each case below reads it as something else."""
+def bomb_stream(size: int) -> bytes:
+    """An object stream that holds objects 2 and 3 of PAGES, then size spaces, as the Flate
+    stream object 6."""
     head = b"2 0 3 %d " % (len(PAGES[2]) + 1)
     deflater = zlib.compressobj(9)
     chunk = b" " * (1 << 20)
     data = deflater.compress(head + PAGES[2] + b" " + PAGES[3] + b" ")
-    data += b"".join(deflater.compress(chunk) for _ in range(BOMB_BYTES // len(chunk)))
+    data += b"".join(deflater.compress(chunk) for _ in range(size // len(chunk)))
     data += deflater.flush()
     return pdf_stream(
         data, b"/Type /ObjStm /N 2 /First %d /Filter /FlateDecode /Length1 100" % len(head)
     )
+
+
+@pytest.fixture(scope="module")
+def bomb() -> bytes:
+    """Each case below reads it as something else."""
+    return bomb_stream(BOMB_BYTES)
 
 
 def bomb_pdf(kind: str, bomb: bytes) -> bytes:
@@ -874,7 +882,8 @@ def test_each_decoder_stops_at_the_decode_budget(
 
     monkeypatch.setattr(pdf_module, "apply_png_predictor", refuse)
     pdf = xref_stream_pdf(PAGES | {4: pdf_stream(data, entries)}, {})
-    assert refused_at_the_budget(pdf, spent) <= last
+    stopped = refused_at_the_budget(pdf, spent)
+    assert stopped == last if b"Predictor" in entries else stopped <= last
 
 
 def test_ascii85_stops_at_the_decode_budget(spent: list[int]) -> None:
@@ -1365,8 +1374,8 @@ def test_a_unicode_map_is_priced_again_for_each_font_built_from_it(charged: list
 @pytest.mark.parametrize(
     "ranges",
     [
-        b"1 beginbfrange <00000000> <FFFFFFFF> <0041> endbfrange",
-        b"1 begincidrange <00000000> <FFFFFFFF> 0 endcidrange",
+        b"1 beginbfrange <00000000> <001FFFFF> <0041> endbfrange",
+        b"1 begincidrange <00000000> <001FFFFF> 0 endcidrange",
     ],
     ids=["bfrange", "cidrange"],
 )
@@ -1374,7 +1383,7 @@ def test_a_map_range_is_priced_by_its_entries_before_it_adds_them(
     ranges: bytes, charged: list[int]
 ) -> None:
     cmap = b"begincmap " + ranges + b" endcmap"
-    price = pdf_module._RANGE_NS * 2**32
+    price = pdf_module._RANGE_NS * 2**21  # past the limit, and small enough to add if unpriced
     assert refused_at_the_price_limit(mapped_pdf(cmap), charged) == price
 
 
@@ -1435,13 +1444,13 @@ def cid_pdf(widths: bytes) -> bytes:
 
 @pytest.mark.parametrize(
     "widths",
-    [b"/W [0 4294967295 1000]", b"/W2 [0 4294967295 1000 0 880]"],
+    [b"/W [0 2097151 1000]", b"/W2 [0 2097151 1000 0 880]"],
     ids=["horizontal", "vertical"],
 )
 def test_a_width_range_is_priced_by_the_codes_it_names_before_it_adds_them(
     widths: bytes, charged: list[int]
 ) -> None:
-    assert refused_at_the_price_limit(cid_pdf(widths), charged) == pdf_module._RANGE_NS * 2**32
+    assert refused_at_the_price_limit(cid_pdf(widths), charged) == pdf_module._RANGE_NS * 2**21
 
 
 def test_width_entries_are_counted_as_pdfminer_adds_them() -> None:
@@ -1475,6 +1484,12 @@ def truetype_pdf(cmap: bytes) -> bytes:
     table = struct.pack(">HH", 0, 1) + struct.pack(">HHL", 0, 3, 12) + cmap
     program = b"\x00\x01\x00\x00" + struct.pack(">HHHH", 1, 16, 0, 0)
     program += struct.pack(">4sLLL", b"cmap", 0, 28, len(table)) + table
+    return truetype_program_pdf(program)
+
+
+def truetype_program_pdf(program: bytes, fonts: int = 1) -> bytes:
+    """One page whose CID fonts, F1 to F<fonts>, have no Unicode map and share this TrueType
+    program, so each build reads it again."""
     descriptor = (
         b"<< /Type /FontDescriptor /FontName /Probe /Flags 4 /FontBBox [0 0 1000 1000]"
         b" /ItalicAngle 0 /Ascent 800 /Descent -200 /CapHeight 700 /StemV 80 /FontFile2 6 0 R >>"
@@ -1488,7 +1503,11 @@ def truetype_pdf(cmap: bytes) -> bytes:
         b" /DescendantFonts [" + descendant + b"] >>"
     )
     stream = packed(program, b"/Length1 %d" % len(program))
-    return xref_stream_pdf(PAGES | {5: font, 6: stream, 7: descriptor}, {})
+    others = range(2, fonts + 1)
+    names = b"/F1 5 0 R" + b"".join(b" /F%d %d 0 R" % (n, 10 + n) for n in others)
+    page = PAGES[3].replace(b"/F1 5 0 R", names)
+    objects = PAGES | {3: page, 5: font, 6: stream, 7: descriptor}
+    return xref_stream_pdf(objects | {10 + n: font for n in others}, {})
 
 
 # One subtable of each format that pdfminer reads, each with at least 256 entries. Format 12 is one
@@ -1504,7 +1523,7 @@ TRUETYPE_CMAPS = {
     + struct.pack(">HHHhH", 0xFFFF, 0, 0, 0, 0),
     "format_6": struct.pack(">HHHHH", 6, 0, 0, 0, 300) + bytes(600),
     "format_10": struct.pack(">HHIIII", 10, 0, 0, 0, 0, 300) + bytes(600),
-    "format_12": struct.pack(">HHIII", 12, 0, 28, 0, 1) + struct.pack(">III", 0, 2**32 - 1, 0),
+    "format_12": struct.pack(">HHIII", 12, 0, 28, 0, 1) + struct.pack(">III", 0, 2**21 - 1, 0),
 }
 
 
@@ -1516,6 +1535,72 @@ def test_a_truetype_cmap_is_priced_for_each_entry_as_it_is_added(
     monkeypatch.setattr(pdf_module, "_RANGE_NS", price)
     assert refused_at_the_price_limit(truetype_pdf(cmap), charged) == price
     assert 90 < charged.count(price) < 110
+
+
+def listed_pdf(entries: bytes, draws: int = 1000) -> bytes:
+    """A form of one font written inline, drawn `draws` times, so pdfminer builds the font and
+    walks its lists at every draw."""
+    font = b"<< /Type /Font /Subtype /Type1 /BaseFont /Probe %s >>" % entries
+    return drawing_pdf(b"/Fm1 Do " * draws, form(b"n", b"/Font << /G0 %s >>" % font))
+
+
+FONT_LISTS = {
+    "widths": b"/Widths [%s]" % (b"500 " * 10_000),
+    "nested_widths": b"/Widths [%s]" % (b"[%s] " % (b"1 " * 100) * 100),
+    "differences": b"/Widths [] /Encoding << /Differences [%s] >>" % (b"/A " * 10_000),
+    "bounding_box": b"/Widths [] /FontDescriptor << /FontBBox [%s] >>" % (b"1 " * 10_000),
+}
+
+
+@pytest.mark.parametrize("entries", list(FONT_LISTS.values()), ids=list(FONT_LISTS))
+def test_a_font_is_priced_by_the_lists_it_walks_at_each_build(
+    entries: bytes, charged: list[int]
+) -> None:
+    # 401 KB of inline fonts that name one list of 100,000 widths ran to the parse kill.
+    refused_at_the_price_limit(listed_pdf(entries), charged)
+    assert sum(charged) < MAX_PRICED_NANOSECONDS + pdf_module._ITEM_NS * 10_000
+
+
+def test_a_glyph_name_is_priced_by_its_length(charged: list[int]) -> None:
+    name = b"A_" * 50_000
+    entries = b"/Widths [] /Encoding << /Differences [/%s] >>" % name
+    assert refused_at_the_price_limit(listed_pdf(entries), charged) > 0
+    assert pdf_module._NAME_NS * len(name) in charged
+
+
+def test_a_font_that_lists_itself_is_refused() -> None:
+    pdf = xref_stream_pdf(PAGES | {5: FONT[:-2] + b"/Widths 9 0 R >>", 9: b"[9 0 R 9 0 R]"}, {})
+    with pytest.raises(ParseError):
+        parse_pdf(pdf)
+
+
+def test_a_truetype_program_is_priced_for_each_read_of_it(
+    charged: list[int], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # A segment that maps nothing adds no entry, and subtables can share it, so one build of a
+    # 3 KB file's font could run for minutes.
+    price = MAX_PRICED_NANOSECONDS // 5
+    monkeypatch.setattr(pdf_module, "_READ_NS", price)
+    monkeypatch.setattr(pdf_module, "_READ_BYTE_NS", 0)
+    assert refused_at_the_price_limit(truetype_pdf(TRUETYPE_CMAPS["format_0"]), charged) == price
+    assert charged.count(price) == 5
+
+
+def wide_tree_pdf(keys: int, children: int) -> bytes:
+    """A page tree node of `keys` extra keys, which pdfminer walks once for each child."""
+    entries = b" ".join(b"/K%d 0" % n for n in range(keys))
+    kids = b" ".join(b"%d 0 R" % n for n in range(1000, 1000 + children))
+    tree = b"<< /Type /Pages /Kids [3 0 R %s] /Count 1 %s >>" % (kids, entries)
+    return xref_stream_pdf(PAGES | {2: tree}, {})
+
+
+def test_a_page_tree_node_is_priced_by_its_keys_for_each_child(
+    charged: list[int], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # 200,000 keys and 20,000 children, 2 MB, ran to the parse kill.
+    price = MAX_PRICED_NANOSECONDS // 100 // 1000
+    monkeypatch.setattr(pdf_module, "_KEY_NS", price)
+    assert refused_at_the_price_limit(wide_tree_pdf(1000, 200), charged) == price * 1003
 
 
 def test_a_resource_entry_pdfminer_does_not_read_is_not_priced(charged: list[int]) -> None:
@@ -1555,6 +1640,142 @@ def test_each_content_stream_opened_is_priced(
     data = xref_stream_pdf(PAGES | {3: PAGES[3].replace(b"4 0 R", contents)} | blanks, {})
     assert refused_at_the_price_limit(data, charged) == price
     assert charged.count(price) == 4  # the fourth takes the font and resources past the limit
+
+
+def index_pdf(empty: int, misses: int) -> bytes:
+    """A page tree that names the missing object 99 `misses` times, behind a cross-reference
+    stream whose /Index holds `empty` ranges of no entry after the real one."""
+    kids = b"<< /Type /Pages /Kids [3 0 R %s] /Count 1 >>" % (b"99 0 R " * misses)
+    return xref_stream_pdf(PAGES | {2: kids}, {}, b"/Index [0 7 %s]" % (b"0 0 " * empty))
+
+
+def looping_pdf(numbers: int) -> bytes:
+    """PAGES behind a cross-reference stream whose /Prev is its own offset, with a dictionary
+    of `numbers` numbers to parse."""
+    at = xref_stream_pdf(PAGES, {}).index(b"6 0 obj")  # the trailer does not move it
+    return xref_stream_pdf(PAGES, {}, b"/Prev %d /X [%s]" % (at, b"0 " * numbers))
+
+
+def repeated_section_pdf(times: int) -> bytes:
+    """PAGES, then a large cross-reference stream behind `times` blanks, then `times` small
+    sections, each of which names the large one through a different blank."""
+    base = xref_stream_pdf(PAGES, {})
+    out = bytearray(base) + b" " * times
+    large = len(out)
+    entries = b"/Type /XRef /Size 0 /W [1 4 2] /X [%s]" % (b"0 " * 10_000)
+    out += b"7 0 obj\n%s\nendobj\n" % pdf_stream(b"", entries)
+    previous = base.index(b"6 0 obj")
+    for blank in range(times):
+        at = len(out)
+        trailer = b"<< /Size 1 /XRefStm %d /Prev %d >>" % (large - blank, previous)
+        out += b"xref\n0 0\ntrailer\n%s\n" % trailer
+        previous = at
+    return bytes(out + b"startxref\n%d\n%%%%EOF\n" % previous)
+
+
+def stray_pdf(filler: bytes, entries: dict[int, int], kids: bytes, extra: bytes = b"") -> bytes:
+    """PAGES with kids added to the page tree, then filler, then a cross-reference section that
+    points the object numbers of entries into the filler, at these offsets. extra joins the
+    trailer."""
+    pages = b"<< /Type /Pages /Kids [3 0 R %s] /Count 1 >>" % kids
+    base = xref_stream_pdf(PAGES | {2: pages}, {})
+    rows = b"".join(b"%d 1\n%010d 00000 n \n" % (n, len(base) + at) for n, at in entries.items())
+    trailer = b"<< /Size 1000 /Root 1 0 R /Prev %d %s >>" % (base.index(b"6 0 obj"), extra)
+    section = b"xref\n%strailer\n%s\nstartxref\n%d\n%%%%EOF\n"
+    return base + filler + section % (rows, trailer, len(base) + len(filler))
+
+
+def runaway_pdf(references: int) -> bytes:
+    """Object 99 points at numbers with no "obj" among them, which pdfminer reads to the end of
+    the file each time the page tree names it."""
+    return stray_pdf(b"0 " * 20_000, {99: 0}, b"99 0 R " * references)
+
+
+def nested_pdf(objects: int) -> bytes:
+    """Objects that each begin inside the one before, so each parse reads the rest again."""
+    heads = [b"%d 0 obj [ " % n for n in range(100, 100 + objects)]
+    starts = accumulate(map(len, heads), initial=0)
+    entries = dict(zip(range(100, 100 + objects), starts, strict=False))
+    filler = b"".join(heads) + b"0 " * 20_000 + b"] " * objects
+    return stray_pdf(filler, entries, b"".join(b"%d 0 R " % n for n in entries))
+
+
+def runaway_info_pdf(keys: int) -> bytes:
+    """Information keys that each name an object whose entry points at numbers with no "obj"."""
+    entries = dict.fromkeys(range(100, 100 + keys), 0)
+    info = b" ".join(b"/K%d %d 0 R" % (n, n) for n in entries)
+    return stray_pdf(b"0 " * 20_000, entries, b"", b"/Info << %s >>" % info)
+
+
+def test_the_document_information_is_left_after_one_value_fails(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # pdfplumber catches what each key raises and goes on to the next, so 100 keys that each sent
+    # the parser to the end of a 9 MB file ran to the parse kill.
+    read: list[int] = []
+    real = pdf_module._parse_object
+    monkeypatch.setattr(
+        pdf_module,
+        "_parse_object",
+        lambda doc, pos, objid: read.append(objid) or real(doc, pos, objid),
+    )
+    with pytest.raises(ParseError) as exc:
+        parse_pdf(runaway_info_pdf(30))
+    assert exc.value.code == ErrorCode.MALFORMED_FILE
+    assert 1 <= len([objid for objid in read if objid >= 100]) <= 3
+
+
+@pytest.mark.parametrize("build", [runaway_pdf, nested_pdf])
+def test_objects_are_parsed_up_to_twice_the_file(build: Callable[[int], bytes]) -> None:
+    # A failed lookup is never kept, and an entry can point inside another object.
+    assert parse_pdf(build(0)).page_count == 1
+    with pytest.raises(ParseError) as exc:
+        parse_pdf(build(100))
+    assert exc.value.code == ErrorCode.MALFORMED_FILE
+
+
+def test_a_lookup_is_priced_by_the_ranges_it_walks(
+    charged: list[int], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # pdfminer walks every /Index range to find one object and keeps no failed lookup: 200,000
+    # empty ranges and 5,000 names of a missing object, 835 KB, ran to the parse kill.
+    price = MAX_PRICED_NANOSECONDS // 100 // 1001
+    monkeypatch.setattr(pdf_module, "_INDEX_NS", price)
+    last = refused_at_the_price_limit(index_pdf(1000, 200), charged)
+    assert last == pdf_module._LOOKUP_NS + price * 1001
+
+
+def test_a_lookup_in_a_classic_table_is_priced_too(charged: list[int]) -> None:
+    parse_pdf(_raw_pdf(PAGES))
+    assert pdf_module._LOOKUP_NS in charged
+
+
+def test_a_cross_reference_section_that_names_itself_is_read_once() -> None:
+    # pdfminer followed such a /Prev until Python refused to recurse further, and parsed the
+    # section at every turn: a 200 KB file ran to the parse kill.
+    assert parse_pdf(looping_pdf(100)).page_count == 1
+
+
+def test_cross_reference_sections_are_read_up_to_twice_the_file() -> None:
+    assert parse_pdf(repeated_section_pdf(1)).page_count == 1
+    with pytest.raises(ParseError) as exc:
+        parse_pdf(repeated_section_pdf(3))
+    assert exc.value.code == ErrorCode.MALFORMED_FILE
+
+
+def pageless_pdf(entries: int) -> bytes:
+    """A catalog with no /Pages, so pdfminer looks for pages among every object the table names,
+    behind an /Index that declares `entries` more objects."""
+    catalog = {1: b"<< /Type /Catalog >>"}
+    return xref_stream_pdf(PAGES | catalog, {}, b"/Index [0 7 100 %d]" % entries)
+
+
+def test_the_entries_walked_to_find_pages_are_priced_first(charged: list[int]) -> None:
+    # 24 million free entries need no lookup, and took 12 s to walk.
+    entries = MAX_PRICED_NANOSECONDS // pdf_module._ENTRY_NS
+    last = refused_at_the_price_limit(pageless_pdf(entries), charged)
+    assert last == pdf_module._ENTRY_NS * (entries + 7)
+    assert parse_pdf(pageless_pdf(0)).page_count == 1
 
 
 def test_priced_work_spent_where_pdfplumber_drops_the_error_still_refuses(
@@ -1822,3 +2043,205 @@ def test_byte_flipped_files_give_a_parse_or_a_parse_error_and_leak_nothing(
     assert parsed and rejected  # the sweep reaches both outcomes
     assert [r for r in caplog.records if r.name.startswith("pdfminer")] == []
     assert not [r for r in caplog.records if any(w in r.getMessage() for w in words)]
+
+
+def keys(count: int) -> bytes:
+    return b" ".join(b"/K%d 0" % n for n in range(count))
+
+
+def test_the_keys_of_a_forms_resources_are_priced_at_each_draw(
+    charged: list[int], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # 150,000 keys that init_resources only passes over, drawn 2,000 times, took 41 s.
+    price = MAX_PRICED_NANOSECONDS // 100 // 1000
+    monkeypatch.setattr(pdf_module, "_KEY_NS", price)
+    data = drawing_pdf(b"/Fm1 Do " * 200, form(b"n", keys(1000)))
+    assert refused_at_the_price_limit(data, charged) == price * 1000
+
+
+def test_a_font_is_priced_by_its_keys_for_each_build(
+    charged: list[int], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # Inline Type 0 fonts whose descendant held 100,000 keys took 35 s: each build copies them.
+    price = MAX_PRICED_NANOSECONDS // 100 // 1000
+    monkeypatch.setattr(pdf_module, "_KEY_NS", price)
+    font = (
+        b"<< /Type /Font /Subtype /Type0 /Encoding /Identity-H /DescendantFonts"
+        b" [<< /Type /Font /Subtype /CIDFontType2 /BaseFont /P /CIDSystemInfo"
+        b" << /Registry (Adobe) /Ordering (Identity) /Supplement 0 >> %s >>] >>" % keys(996)
+    )
+    data = drawing_pdf(b"/Fm1 Do " * 200, form(b"n", b"/Font << /G %s >>" % font))
+    refused_at_the_price_limit(data, charged)
+    # 996 keys, the four above them and the /Encoding copied in: under a hundred builds fit.
+    assert 90 <= charged.count(price * 1001) <= 100
+
+
+def shared_list_pdf(entry: str, items: bytes, others: dict[int, bytes] | None = None) -> bytes:
+    """100 pages whose entry is one list, object 5. Object 4 is an empty stream."""
+    pages = 100
+    box = b"" if entry == "MediaBox" else b"/MediaBox [0 0 612 792] "
+    page = b"<< /Type /Page /Parent 2 0 R %s/%s 5 0 R >>" % (box, entry.encode())
+    kids = b" ".join(b"%d 0 R" % (10 + n) for n in range(pages))
+    tree = b"<< /Type /Pages /Kids [%s] /Count %d >>" % (kids, pages)
+    objects = {1: PAGES[1], 2: tree, 4: packed(b""), 5: b"[%s]" % items} | (others or {})
+    return xref_stream_pdf(objects | {10 + n: page for n in range(pages)}, {})
+
+
+@pytest.mark.parametrize(
+    ("entry", "item"),
+    [("MediaBox", b"0 "), ("CropBox", b"0 "), ("Contents", b"4 0 R "), ("Annots", b"null ")],
+)
+def test_a_list_that_pages_share_is_priced_for_each_page(
+    entry: str, item: bytes, charged: list[int], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # 100 pages naming one /MediaBox of two million numbers, 4 MB, took 60 s.
+    price = MAX_PRICED_NANOSECONDS // 100 // 1000
+    monkeypatch.setattr(pdf_module, "_ITEM_NS", price)
+    data = shared_list_pdf(entry, item * 1000)
+    assert refused_at_the_price_limit(data, charged) == price * 1000
+
+
+class LoopingDoc:
+    """The part of a document a reference needs. Fails instead of being followed forever."""
+
+    def __init__(self, targets: dict[int, int]) -> None:
+        self.targets, self.reads = targets, 0
+
+    def getobj(self, objid: int) -> object:
+        self.reads += 1
+        assert self.reads < 100, "followed without end"
+        return PDFObjRef(self, self.targets[objid]) if objid in self.targets else "value"
+
+
+@pytest.mark.parametrize(
+    ("targets", "found"),
+    [({1: 1}, "gone"), ({1: 2, 2: 1}, "gone"), ({1: 2, 2: 3}, "value")],
+    ids=["itself", "a_pair", "a_short_chain"],
+)
+def test_a_chain_of_references_ends(targets: dict[int, int], found: str) -> None:
+    # An object that is a reference to itself, in a file of 479 bytes, ran to the parse kill.
+    assert resolve1(PDFObjRef(LoopingDoc(targets), 1), "gone") == found
+
+
+def doubly_listed(depth: int) -> dict[int, bytes]:
+    """Objects from 10 that each list the next twice, so a full walk visits 2**depth lists."""
+    return {10 + n: b"[%d 0 R %d 0 R]" % (11 + n, 11 + n) for n in range(depth)} | {
+        10 + depth: b"0"
+    }
+
+
+@pytest.mark.parametrize("entry", [b"/CropBox 10 0 R", b"/Rotate 10 0 R"])
+def test_a_page_entry_is_read_one_level_deep(entry: bytes, monkeypatch: pytest.MonkeyPatch) -> None:
+    # 27 levels, 1.6 KB, ran the parse child into its memory cap.
+    reads: list[int] = []
+    real = pdfdocument.PDFDocument.getobj
+    monkeypatch.setattr(
+        pdfdocument.PDFDocument, "getobj", lambda doc, n: reads.append(n) or real(doc, n)
+    )
+    page = PAGES[3].replace(b"/Parent 2 0 R", b"/Parent 2 0 R " + entry)
+    with pytest.raises(ParseError):
+        parse_pdf(xref_stream_pdf(PAGES | {3: page} | doubly_listed(12), {}))
+    assert len(reads) < 200
+
+
+def test_no_list_the_file_sizes_is_walked_for_each_object(monkeypatch: pytest.MonkeyPatch) -> None:
+    # An image's colour space of 100,000 entries drawn 2,000 times ran into the memory cap, and
+    # a marked-content id that is a list was copied for every glyph inside it.
+    walked: list[int] = []
+    real = plumber_page.resolve_all
+    monkeypatch.setattr(
+        plumber_page,
+        "resolve_all",
+        lambda v: walked.append(len(v) if isinstance(v, list | tuple | dict) else 0) or real(v),
+    )
+    entries = b"/Type /XObject /Subtype /Image /Width 1 /Height 1 /BitsPerComponent 8"
+    image = packed(b"\x00", entries + b" /ColorSpace [%s]" % (b"0 " * 100))
+    content = b"/P <</MCID [%s]>> BDC BT /F1 12 Tf 72 720 Td (ok) Tj ET /Fm1 Do EMC"
+    assert parse_pdf(drawing_pdf(content % (b"0 " * 100), image)).page_count == 1
+    assert walked and max(walked) <= 6  # a matrix
+
+
+def test_the_document_information_is_not_decoded() -> None:
+    # 1,000 keys naming one string of 1 MB took 75 s and 1 GiB. Nothing here reads them.
+    data = xref_stream_pdf(PAGES, {}, b"/Info << /Title (abc) >>")
+    assert pdfplumber.open(io.BytesIO(data)).metadata == {"Title": b"abc"}
+
+
+def test_resources_that_forms_share_are_walked_once(monkeypatch: pytest.MonkeyPatch) -> None:
+    # 1,000 forms over one dictionary of 20,000 XObjects took 11 s before any page was read.
+    entries = b" ".join(b"/X%d %d 0 R" % (n, 20 + n % 20) for n in range(100))
+    drawn = packed(b"n", b"/Type /XObject /Subtype /Form /BBox [0 0 1 1] /Resources 5 0 R")
+    page = b"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources 5 0 R >>"
+    objects = {1: PAGES[1], 2: PAGES[2], 3: page, 5: b"<< /XObject << %s >> >>" % entries}
+    data = xref_stream_pdf(objects | {20 + n: drawn for n in range(20)}, {})
+    doc = pdfdocument.PDFDocument(PDFParser(io.BytesIO(data)))
+    [source] = PDFPage.create_pages(doc)
+    reads: list[object] = []
+    monkeypatch.setattr(pdf_module, "resolve1", lambda x: reads.append(x) or resolve1(x))
+    assert len(list(pdf_module._content_streams(source, set()))) == 20
+    assert len(reads) < 400
+
+
+def test_a_blank_value_that_annotations_share_is_read_once() -> None:
+    # 2,000 widgets naming one value of 4 MB of blanks scanned it 2,000 times.
+    class Blank(bytes):
+        reads = 0
+
+        def strip(self, chars: object = None) -> bytes:
+            Blank.reads += 1
+            return b""
+
+    annot = {"Subtype": LIT("Widget"), "V": Blank()}
+    blank: set[int] = set()
+    assert not pdf_module._has_annotation_text([annot] * 3, blank)
+    assert not pdf_module._has_annotation_text([annot], blank)
+    assert Blank.reads == 1
+
+
+def aes_pdf(u: bytes) -> bytes:
+    """An AES-256 (revision 6) file with this /U string, which a real one keeps to 48 bytes."""
+    entry = (
+        b"<< /Filter /Standard /V 5 /R 6 /Length 256 /P -4 /CF << /StdCF << /CFM /AESV3 >> >>"
+        b" /StmF /StdCF /StrF /StdCF /O (%s) /U (%s) /OE (%s) /UE (%s) >>"
+    ) % (b"o" * 48, u, b"e" * 32, b"e" * 32)
+    return xref_stream_pdf(PAGES | {9: entry}, {}, b"/Encrypt 9 0 R /ID [(0123) (0123)]")
+
+
+def test_the_password_check_hashes_48_bytes_of_the_u_string(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # Each of at least 64 rounds hashes 64 copies of it: 1 MB took 11 s.
+    lengths: list[int] = []
+    handler = pdfdocument.PDFStandardSecurityHandlerV5
+    real = handler._r6_password
+    monkeypatch.setattr(
+        handler,
+        "_r6_password",
+        lambda self, password, salt, vector=None: (
+            lengths.append(len(vector or b"")) or real(self, password, salt, vector)
+        ),
+    )
+    with pytest.raises(ParseError) as exc:
+        parse_pdf(aes_pdf(b"u" * 1000))
+    assert exc.value.code == ErrorCode.ENCRYPTED_PDF
+    assert max(lengths) == 48
+
+
+def test_a_range_that_copies_a_long_destination_stops_at_the_decode_budget(
+    spent: list[int],
+) -> None:
+    # 65,536 codes over one destination of 200,000 bytes, 1.2 KB, ran into the memory cap.
+    destination = b"0041" * 100_000
+    cmap = b"begincmap 1 beginbfrange <0000> <FFFF> <%s> endbfrange endcmap" % destination
+    assert refused_at_the_budget(mapped_pdf(cmap), spent) == 65536 * (len(destination) // 2 - 8)
+
+
+def test_zeds_past_the_content_budget_are_counted_without_decoding_them(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # 9.9 MB of them built 40 MB in pieces and peaked at 947 MiB before the budget saw it.
+    decoded: list[int] = []
+    monkeypatch.setattr(pdf_module, "ascii85decode", lambda data: decoded.append(len(data)))
+    stream = PDFStream({"Filter": LIT("ASCII85Decode")}, b"z" * 1001)
+    assert pdf_module._decoded_length(stream, 4000) == 4001
+    assert not decoded

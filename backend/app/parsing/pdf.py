@@ -13,16 +13,23 @@ from itertools import accumulate, chain, groupby, islice, pairwise
 from typing import BinaryIO, Literal
 
 import pdfplumber
-from pdfminer import pdfdocument, pdffont, pdfinterp
+from pdfminer import pdfdocument, pdffont, pdfinterp, pdfpage
 from pdfminer.ascii85 import ascii85decode, asciihexdecode
 from pdfminer.cmapdb import CMapParser
 from pdfminer.converter import PDFLayoutAnalyzer
-from pdfminer.pdfdocument import PDFPasswordIncorrect
+from pdfminer.pdfdocument import (
+    PDFBaseXRef,
+    PDFDocument,
+    PDFPasswordIncorrect,
+    PDFStandardSecurityHandlerV5,
+    PDFXRef,
+    PDFXRefStream,
+)
 from pdfminer.pdfexceptions import PDFNotImplementedError
 from pdfminer.pdffont import PDFFont, TrueTypeFont, Type1FontHeaderParser
 from pdfminer.pdfinterp import PDFContentParser, PDFPageInterpreter, PDFResourceManager
 from pdfminer.pdfpage import PDFPage
-from pdfminer.pdfparser import PDFStreamParser
+from pdfminer.pdfparser import PDFParser, PDFStreamParser
 from pdfminer.pdftypes import (
     LITERALS_ASCII85_DECODE,
     LITERALS_ASCIIHEX_DECODE,
@@ -33,15 +40,20 @@ from pdfminer.pdftypes import (
     LITERALS_JPX_DECODE,
     LITERALS_LZW_DECODE,
     LITERALS_RUNLENGTH_DECODE,
+    PDFObjRef,
     PDFStream,
+    dict_value,
     int_value,
     resolve1,
     stream_value,
 )
 from pdfminer.psexceptions import PSException
-from pdfminer.psparser import KWD, PSKeyword
+from pdfminer.psparser import KWD, PSKeyword, PSLiteral
 from pdfminer.utils import apply_png_predictor, apply_tiff_predictor, choplist, nunpack
+from pdfplumber import page as plumber_page
+from pdfplumber import pdf as plumber_pdf
 from pdfplumber.page import Page
+from pdfplumber.utils import pdfinternals
 from pdfplumber.utils.exceptions import MalformedPDFException, PdfminerException
 
 from app.parsing.assemble import TextAssembler
@@ -158,9 +170,21 @@ _TYPE1_NS = 5200  # the program of a Type 1 font with no encoding, each time the
 # Per item:
 _RANGE_NS = 1630  # an entry a range adds, to a map or to the widths of a font
 _FONT_NS = 121_000  # a font built
+_ITEM_NS = 1200  # an item of a list walked to build a font or a page, such as a width
+_NAME_NS = 100  # a character of a glyph name in /Differences, which is split and looked up
+_READ_NS = 1500  # a read of a TrueType program: its tables, subtables and segments
+_READ_BYTE_NS = 150  # each byte of such a read
+_KEY_NS = 100  # a key of a page tree node, a font or a resource dictionary, each walk or copy
 _RESOURCE_NS = 623  # a resource entry set up for a page or a form, at each draw
 _OPEN_NS = 100_000  # a content stream opened, for a page, a list of streams or a form drawn
 _REPLAY_NS = 3500  # a byte of a content stream run again, which is read in full at each run
+# 5-B review: an object looked up in a cross-reference table. A failed lookup is never kept, so
+# each reference to a missing object walks every table again.
+_LOOKUP_NS = 2000  # one table asked for one object
+_INDEX_NS = 100  # an /Index range of a stream table, walked until one holds the object
+_ENTRY_NS = 250  # an entry /Index declares, each time a stream table is walked to find pages
+_MAX_REFERENCES = 32  # references followed to reach one object. Real files use one
+_PAGE_LISTS = ("MediaBox", "CropBox", "TrimBox", "BleedBox", "ArtBox", "Contents", "Annots")
 _RESOURCE_KEYS = ("Font", "ColorSpace", "ProcSet", "XObject")  # the ones init_resources reads
 _IMAGE_FILTERS = (
     *LITERALS_CCITTFAX_DECODE,
@@ -228,8 +252,12 @@ def _decoded_length(stream: PDFStream, limit: int) -> int:
     total = 0
     try:
         while names and names[0] in (*LITERALS_ASCII85_DECODE, *LITERALS_ASCIIHEX_DECODE):
-            decode = ascii85decode if names.pop(0) in LITERALS_ASCII85_DECODE else asciihexdecode
-            data = decode(data)
+            if names.pop(0) in LITERALS_ASCIIHEX_DECODE:
+                data = asciihexdecode(data)
+            elif data.count(b"z") > limit // 4:  # each is four bytes: do not build them to count
+                return limit + 1
+            else:
+                data = ascii85decode(data)
         if not names or names[0] not in LITERALS_FLATE_DECODE:
             return len(data)
         inflater = zlib.decompressobj()
@@ -264,7 +292,11 @@ def _content_streams(page: PDFPage, seen: set[object]) -> Iterator[PDFStream]:
     while scopes:
         resources = resolve1(scopes.pop())
         xobjects = resolve1(resources.get("XObject")) if isinstance(resources, dict) else None
-        for item in xobjects.values() if isinstance(xobjects, dict) else ():
+        # One dictionary can serve every page and form, so each is walked once (5-B review).
+        if not isinstance(xobjects, dict) or ("XObject", id(xobjects)) in seen:
+            continue
+        seen.add(("XObject", id(xobjects)))
+        for item in xobjects.values():
             form = resolve1(item)
             is_form = isinstance(form, PDFStream) and (
                 getattr(resolve1(form.get("Subtype")), "name", None) == "Form"
@@ -402,10 +434,10 @@ def _predict(params: dict[str, object], data: bytes) -> bytes:
 def _decode(self: PDFStream) -> None:
     """Stands in for PDFStream.decode of pdfminer.six 20260107, the pinned version, which every
     stream pdfminer reads passes through: page content and forms, object and cross-reference
-    streams, fonts and CMaps. It keeps pdfminer's filters, their order and their output, and
-    puts every stage under the file's decode budget (5-B1). A CCITT fax image stays as stored,
-    as pdfminer leaves the other image codecs: the parser never reads an image, and pdfminer's
-    fax decoder took 128 s over 200 bytes."""
+    streams, fonts and CMaps. It keeps pdfminer's filters and their order, and puts the stages
+    that can grow under the file's decode budget (5-B1). Their output is pdfminer's, except that
+    a CCITT fax stream stays as stored, as pdfminer leaves the other image codecs: the parser
+    never reads an image, and pdfminer's fax decoder took 128 s over 200 bytes."""
     data = self.rawdata or b""
     if self.decipher:
         data = self.decipher(self.objid, self.genno, data, self.attrs)
@@ -442,9 +474,11 @@ class _Work:
     replayed: int = 0  # run from a stream in ran, so the same bytes again
     draws: int = 0  # Do, which draws a form or an image
     nanoseconds: int = 0  # the priced work outside the operators
+    parsed: int = 0  # bytes of the file parsed as cross-reference sections and objects
     glyphs: int = 0  # drawn, in forms and again included
     page_glyph_start: int = 0  # glyphs when the page being read began
     characters: int = 0  # code points of those glyphs' text that are not whitespace
+    information_failed: bool = False  # a value of the document information raised
 
 
 _work: ContextVar[_Work | None] = ContextVar("work", default=None)
@@ -565,7 +599,9 @@ class _PricedCMapParser(CMapParser):
     """Takes the place of CMapParser in pdffont of pdfminer.six 20260107, the pinned version,
     which parses a font's ToUnicode map or embedded encoding each time it builds the font. The
     parse pays for the bytes it reads before it runs, and a range pays for the entries it adds
-    before it adds them: one short line can name four billion codes (5-B2)."""
+    before it adds them: one short line can name four billion codes (5-B2). A range that counts
+    up from one destination copies it for every code, so what it copies past 8 bytes, longer
+    than any real one, comes out of the decode budget (5-B review)."""
 
     def run(self) -> None:
         _charge(_CMAP_NS * len(self.fp.getbuffer()))  # fp is the BytesIO pdffont made
@@ -574,7 +610,7 @@ class _PricedCMapParser(CMapParser):
     def do_keyword(self, pos: int, token: PSKeyword) -> None:
         cid = token is self.KEYWORD_ENDCIDRANGE
         if (cid or token is self.KEYWORD_ENDBFRANGE) and self._in_cmap:  # else it is ignored
-            entries = 0
+            entries = copied = 0
             for start, end, code in choplist(3, [obj for _, obj in self.curstack]):
                 if not (
                     isinstance(start, bytes) and isinstance(end, bytes) and len(start) == len(end)
@@ -587,8 +623,12 @@ class _PricedCMapParser(CMapParser):
                 else:
                     span = nunpack(end) - nunpack(start) + 1
                     span = min(span, len(code)) if isinstance(code, list) else span
+                    if isinstance(code, bytes):
+                        copied += max(span, 0) * max(len(code) - 8, 0)
                 entries += max(span, 0)
             _charge(_RANGE_NS * entries)
+            if copied:
+                _spend(copied)
         super().do_keyword(pos, token)
 
 
@@ -606,6 +646,79 @@ class _PricedStreamParser(PDFStreamParser):
 
 
 pdfdocument.PDFStreamParser = _PricedStreamParser  # type: ignore[misc]
+
+
+_follow_xref = PDFDocument.read_xref_from
+
+
+def _read_xref_once(
+    self: PDFDocument, parser: PDFParser, start: int, xrefs: list[PDFBaseXRef]
+) -> None:
+    """Stands in for PDFDocument.read_xref_from of pdfminer.six 20260107, which follows /Prev
+    and /XRefStm with no memory, so a section that names itself was parsed until Python refused
+    to recurse further. A section already read from this offset is not read again (5-B review)."""
+    read = self.__dict__.setdefault("_read_from", set())
+    if start not in read:
+        read.add(start)
+        _follow_xref(self, parser, start, xrefs)
+
+
+def _count_parsed(parser: PDFParser, start: int) -> None:
+    """Counts what the parser read of the file from start. The cross-reference sections and the
+    objects of a real file do not overlap, so parsing twice the file is enough (5-B review)."""
+    work = _work.get()
+    if work is not None:
+        work.parsed += max(parser.bufpos + parser.charpos - start, 0)
+        if work.parsed > 2 * len(parser.fp.getbuffer()):  # fp is the BytesIO of _read
+            raise ParseError(ErrorCode.MALFORMED_FILE)
+
+
+def _counted_load(load: Callable[..., None]) -> Callable[..., None]:
+    def counted(self: PDFBaseXRef, parser: PDFParser) -> None:
+        start = parser.bufpos + parser.charpos
+        load(self, parser)
+        _count_parsed(parser, start)  # different offsets can lead into one section, past blanks
+
+    return counted
+
+
+_parse_object = PDFDocument._getobj_parse
+
+
+def _counted_parse(self: PDFDocument, pos: int, objid: int) -> object:
+    """Stands in for PDFDocument._getobj_parse of pdfminer.six 20260107, which reads on to the
+    next "obj" when the number at pos is not the one asked for, to the end of the file if there
+    is none, and keeps no failure. An entry can also point inside another object."""
+    try:
+        return _parse_object(self, pos, objid)
+    finally:
+        _count_parsed(self._parser, pos)
+
+
+def _priced_get_pos(find: Callable[..., tuple]) -> Callable[..., tuple]:
+    def priced(self: PDFBaseXRef, objid: int) -> tuple:
+        _charge(_LOOKUP_NS + _INDEX_NS * len(getattr(self, "ranges", ())))
+        return find(self, objid)
+
+    return priced
+
+
+_walk_entries = PDFXRefStream.get_objids
+
+
+def _priced_objids(self: PDFXRefStream) -> Iterable[int]:
+    """Stands in for PDFXRefStream.get_objids of pdfminer.six 20260107, which walks every entry
+    /Index declares when the pages of a file are looked for among all its objects."""
+    _charge(_ENTRY_NS * sum(max(count, 0) for _, count in self.ranges))
+    return _walk_entries(self)
+
+
+PDFXRefStream.get_objids = _priced_objids  # type: ignore[method-assign]
+PDFDocument.read_xref_from = _read_xref_once  # type: ignore[method-assign]
+PDFDocument._getobj_parse = _counted_parse  # type: ignore[method-assign]
+for _table in (PDFXRef, PDFXRefStream):
+    _table.load = _counted_load(_table.load)  # type: ignore[method-assign]
+    _table.get_pos = _priced_get_pos(_table.get_pos)  # type: ignore[method-assign]
 
 
 class _PricedType1Parser(Type1FontHeaderParser):
@@ -643,13 +756,29 @@ def _priced_entries(parse: Callable[..., None]) -> Callable[..., None]:
     return priced
 
 
+class _PricedReads:
+    """A font program that charges each read. Every loop of the TrueType parse reads from it: the
+    table directory, the subtables and their segments, those that map nothing included."""
+
+    def __init__(self, program: BinaryIO) -> None:
+        self.seek, self.tell, self._read = program.seek, program.tell, program.read
+
+    def read(self, size: int = -1) -> bytes:
+        chunk = self._read(size)
+        _charge(_READ_NS + _READ_BYTE_NS * len(chunk))
+        return chunk
+
+
 class _PricedTrueTypeFont(TrueTypeFont):
     """Takes the place of TrueTypeFont in pdffont of pdfminer.six 20260107, whose cmap parse of
     an embedded font program runs each time a CID font with no ToUnicode map is built. Format 12
     names a range of up to four billion codes in 12 bytes, and format 4 up to 65,536 codes in each
     of 32,767 segments. Every other format reads its entries from the data, but subtables and
     subheaders can point at the same bytes, so each adds many times what the data holds. Each
-    entry pays as it is added (5-B2)."""
+    entry pays as it is added (5-B2), and each read of the program pays too (5-B review)."""
+
+    def __init__(self, name: str, fp: BinaryIO) -> None:
+        super().__init__(name, _PricedReads(fp))  # type: ignore[arg-type]
 
     parse_cmap_format_0 = _priced_entries(TrueTypeFont.parse_cmap_format_0)
     parse_cmap_format_2 = _priced_entries(TrueTypeFont.parse_cmap_format_2)
@@ -684,13 +813,42 @@ def _range_entries(widths: object, size: int) -> int:
     return entries
 
 
+def _charge_walk(value: object) -> None:
+    """Charges a list or dictionary that pdfminer walks to build a font, and all inside it, each
+    level before it is walked. A list held by reference can be named again and again."""
+    items = resolve1(value)
+    if isinstance(items, dict):
+        items = list(items.values())
+    if not isinstance(items, list):
+        return
+    _charge(_ITEM_NS * len(items))
+    for item in items:
+        if isinstance(item, PSLiteral):
+            _charge(_NAME_NS * len(item.name))
+        elif isinstance(item, list | dict | PDFObjRef):
+            _charge_walk(item)
+
+
 def _get_font(self: PDFResourceManager, objid: object, spec: Mapping[str, object]) -> PDFFont:
     """Stands in for PDFResourceManager.get_font of pdfminer.six 20260107, which keeps a font it
     built from an indirect object, but builds one given as a direct dictionary again each time
-    the resources that hold it are set up. Each build pays before it runs, and a CID font pays
-    for the codes its width ranges name: `[0 2147483647 1000]` is two billion entries (5-B2)."""
+    the resources that hold it are set up. Each build pays before it runs: for the font, for the
+    lists it walks, and a CID font for the codes its width ranges name, since
+    `[0 2147483647 1000]` is two billion entries (5-B2, 5-B review)."""
     if not (objid and objid in self._cached_fonts):
+        _charge(_KEY_NS * len(spec))  # a Type 0 font's descendant is copied for each build
         _charge(_FONT_NS)
+        descriptor, encoding = resolve1(spec.get("FontDescriptor")), resolve1(spec.get("Encoding"))
+        for walked in (
+            spec.get("Widths"),
+            spec.get("W"),
+            spec.get("W2"),
+            spec.get("FontBBox"),
+            spec.get("FontMatrix"),
+            descriptor.get("FontBBox") if isinstance(descriptor, dict) else None,
+            encoding.get("Differences") if isinstance(encoding, dict) else None,
+        ):
+            _charge_walk(walked)
         _charge(_RANGE_NS * (_range_entries(spec.get("W"), 3) + _range_entries(spec.get("W2"), 5)))
     return _build_font(self, objid, spec)
 
@@ -698,20 +856,137 @@ def _get_font(self: PDFResourceManager, objid: object, spec: Mapping[str, object
 def _init_resources(self: PDFPageInterpreter, resources: dict[object, object]) -> None:
     """Stands in for PDFPageInterpreter.init_resources of pdfminer.six 20260107, which sets up
     the fonts, colour spaces, procedure sets and XObjects of a page's or a form's resources each
-    time it is drawn, and reads no other entry. Those entries pay before they are set up (5-B2)."""
+    time it is drawn, and passes over every other key. Those entries and the keys pay before they
+    are set up (5-B2, 5-B review)."""
     found = resolve1(resources)
     if isinstance(found, dict):
+        _charge(_KEY_NS * len(found))
         walked = (resolve1(found.get(key)) for key in _RESOURCE_KEYS)
         _charge(_RESOURCE_NS * sum(len(v) for v in walked if isinstance(v, dict | list)))
     _set_up(self, resources)
 
 
+class _PageNode(dict):
+    """A page tree node that charges each walk of its keys. A copy stays one, so the node a child
+    inherits from does too."""
+
+    def items(self):
+        _charge(_KEY_NS * len(self))
+        return super().items()
+
+    def copy(self) -> _PageNode:
+        return _PageNode(self)
+
+
+_node_of = pdfpage.dict_value
+
+
+def _page_node(value: object) -> _PageNode:
+    """Stands in for dict_value in pdfpage of pdfminer.six 20260107, which copies a page tree
+    node each time one is named, and walks all the keys of a node once for each of its children
+    (5-B review)."""
+    found = _node_of(value)
+    _charge(_KEY_NS * len(found))
+    return _PageNode(found)
+
+
+pdfpage.dict_value = _page_node  # type: ignore[assignment]
+_set_page = PDFPage.__init__
+
+
+def _init_page(
+    self: PDFPage, doc: PDFDocument, pageid: object, attrs: object, label: str | None
+) -> None:
+    """Stands in for PDFPage.__init__ of pdfminer.six 20260107. pdfminer, pdfplumber and this
+    parser walk these lists again for every page that names them, and one list can serve all
+    hundred, so each page pays for its own (5-B review)."""
+    node = dict_value(attrs)
+    for key in _PAGE_LISTS:
+        value = resolve1(node.get(key))
+        if isinstance(value, list):
+            _charge(_ITEM_NS * len(value))
+    _set_page(self, doc, pageid, attrs, label)
+
+
+_follow = PDFObjRef.resolve
+
+
+def _resolve_reference(self: PDFObjRef, default: object = None) -> object:
+    """Stands in for PDFObjRef.resolve of pdfminer.six 20260107. resolve1 calls it until it gets
+    something that is not a reference, so an object that is a reference to itself looped it for
+    ever. A chain longer than _MAX_REFERENCES reads as a missing object (5-B review)."""
+    value: object = self
+    for _ in range(_MAX_REFERENCES):
+        value = _follow(value, default)
+        if not isinstance(value, PDFObjRef):
+            return value
+    return default
+
+
+def _resolve_flat(value: object) -> object:
+    """Stands in for resolve_all in pdfplumber.page of pdfplumber 0.11, which follows every list
+    and reference below a value. Lists that name one another twice make that walk double at each
+    level. A page box, its rotation and the numbers of an object are one level deep."""
+    value = resolve1(value)
+    return [resolve1(item) for item in value] if isinstance(value, list) else value
+
+
+_hash_password = PDFStandardSecurityHandlerV5._password_hash
+
+
+def _bounded_password_hash(
+    self: PDFStandardSecurityHandlerV5, password: bytes, salt: bytes, vector: bytes | None = None
+) -> bytes:
+    """Stands in for _password_hash of pdfminer.six 20260107, which hashes the whole /U string,
+    64 copies of it a round when the file is revision 6. PDF 2.0 makes /U 48 bytes (5-B review)."""
+    return _hash_password(self, password, salt, None if vector is None else vector[:48])
+
+
+def _fetch_information(value: object) -> object:
+    """Stands in for resolve_and_decode in pdfplumber.pdf of pdfplumber 0.11, which pdfplumber
+    calls for each value of the document information when it opens a file. Nothing here reads
+    them, so a value is only fetched, not decoded. pdfplumber catches what a value raises and
+    goes on to the next, which repeats the work that failed: 100 values that each sent the
+    parser to the end of a 9 MB file ran to the parse kill. So after one failure the rest stay
+    as they are (5-B review)."""
+    work = _work.get()
+    if work is not None and work.information_failed:
+        return value
+    try:
+        return pdfinternals.resolve(value)
+    except Exception:
+        if work is not None:
+            work.information_failed = True
+        raise
+
+
+PDFStandardSecurityHandlerV5._password_hash = _bounded_password_hash  # type: ignore[method-assign]
+PDFPage.__init__ = _init_page  # type: ignore[method-assign]
+PDFObjRef.resolve = _resolve_reference  # type: ignore[method-assign]
+plumber_page.resolve_all = _resolve_flat
+# pdfplumber copies these for every object it hands out, and the file sizes them: an image's colour
+# space once per draw, a marked-content id once per glyph. Nothing here reads them (5-B review).
+plumber_page.ALL_ATTRS.difference_update(
+    {
+        "bits",
+        "colorspace",
+        "imagemask",
+        "srcsize",
+        "stroking_color",
+        "non_stroking_color",
+        "mcid",
+        "tag",
+    }
+)
+plumber_pdf.resolve_and_decode = _fetch_information
 PDFResourceManager.get_font = _get_font  # type: ignore[method-assign]
 PDFPageInterpreter.init_resources = _init_resources  # type: ignore[method-assign]
 
 
-def _has_annotation_text(annots: object) -> bool:
-    """True when a Widget or FreeText annotation holds text. The layout never sees it (A10)."""
+def _has_annotation_text(annots: object, blank: set[int]) -> bool:
+    """True when a Widget or FreeText annotation holds text. The layout never sees it (A10).
+    blank holds the values already found empty: many annotations can name one long run of spaces,
+    which is then scanned once (5-B review)."""
     items = resolve1(annots)
     for item in items if isinstance(items, list) else ():
         annot = resolve1(item)
@@ -721,8 +996,10 @@ def _has_annotation_text(annots: object) -> bool:
             continue
         for key in ("Contents", "V"):
             value = resolve1(annot.get(key))
-            if isinstance(value, bytes | str) and value.strip():
-                return True
+            if isinstance(value, bytes | str) and id(value) not in blank:
+                if value.strip():
+                    return True
+                blank.add(id(value))
     return False
 
 
@@ -773,7 +1050,8 @@ def _read(data: bytes) -> tuple[list[_Page], bool]:
             length += sum(_inked(word.text) + 1 for word in pages[-1].words)
             if length > MAX_TEXT_CHARS:
                 raise ParseError(ErrorCode.TOO_MUCH_TEXT)
-        read = (pages, any(_has_annotation_text(p.page_obj.annots) for p in pdf.pages))
+        blank: set[int] = set()
+        read = (pages, any(_has_annotation_text(p.page_obj.annots, blank) for p in pdf.pages))
         # pdfplumber drops any error it meets while it reads the document information, so a
         # budget spent there raises nothing until here. The priced work stays over its limit
         # once it is, so a later charge would raise again, but the file need not make one.

@@ -167,6 +167,20 @@ def test_the_limit_stops_a_member_in_the_middle_of_its_output(
     assert rejects(buffer.getvalue()) == ErrorCode.ARCHIVE_TOO_LARGE
 
 
+def test_the_member_limit_is_inclusive(
+    fixture_bytes: dict[str, bytes], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # The library searches a list of the parts it has seen for every relationship it follows, so
+    # 40,000 empty parts took 23 s and 20,000 with 330,000 relationships took 84 s.
+    data = fixture_bytes["simple.docx"]
+    with zipfile.ZipFile(io.BytesIO(data)) as archive:
+        count = len(archive.infolist())
+    monkeypatch.setattr(docx_module, "MAX_DOCX_MEMBERS", count)
+    assert parse_docx(data).blocks
+    monkeypatch.setattr(docx_module, "MAX_DOCX_MEMBERS", count - 1)
+    assert rejects(data) == ErrorCode.TOO_MUCH_TEXT
+
+
 def test_a_member_that_lies_about_its_size_is_cut_short_and_refused(
     fixture_bytes: dict[str, bytes],
 ) -> None:
