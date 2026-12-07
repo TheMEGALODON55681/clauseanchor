@@ -18,7 +18,7 @@ if str(SCRIPTS) not in sys.path:
     sys.path.insert(0, str(SCRIPTS))
 
 from check_cuad_families import canonical_sha256, read_json
-from cuad_development import evaluate, match_counts
+from cuad_development import evaluate
 from cuad_checkpoints import file_spec, replace_json
 from prepare_cuad_features import ARRAYS, COUNTS
 from run_cuad_baseline import atomic_json

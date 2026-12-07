@@ -7,7 +7,6 @@ from io import StringIO
 from pathlib import Path
 import shutil
 import sys
-from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import patch
 
@@ -15,7 +14,7 @@ SCRIPTS = Path(__file__).resolve().parents[1] / "scripts"
 sys.path.insert(0, str(SCRIPTS))
 import experiment_cuad_decoder as experiment
 from check_cuad_families import canonical_sha256, read_json
-from cuad_development import aggregate, match_counts, summarize
+from cuad_development import summarize
 from diagnose_cuad_scores import score_curves
 from run_cuad_baseline import atomic_json
 import test_cuad_score_diagnostic as saved_fixture

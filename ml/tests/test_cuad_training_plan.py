@@ -15,7 +15,7 @@ if str(SCRIPTS) not in sys.path:
     sys.path.insert(0, str(SCRIPTS))
 
 from check_cuad_families import read_json
-from prepare_cuad_features import FeatureTokenizer, IGNORE, NEGATIVE, POSITIVE, build_shard
+from prepare_cuad_features import FeatureTokenizer, IGNORE, NEGATIVE, build_shard
 from prepare_cuad_training_plan import inspect_group, pools, prepare, sample_epoch, validate_selection
 
 

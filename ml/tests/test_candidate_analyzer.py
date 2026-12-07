@@ -8,8 +8,6 @@ import ast
 from contextlib import redirect_stdout
 import io
 from copy import deepcopy
-from dataclasses import replace
-import json
 from pathlib import Path
 import shutil
 import sys
@@ -31,7 +29,7 @@ from clauseanchor_core import (
     context_from_parsed_document, from_dict, text_digest, to_dict, validate_result,
 )
 from clauseanchor_core.artifacts import (
-    CHECKPOINT, CODE_FILES, DECODER, FILES, PACKAGES, TOKENIZER_FILES,
+    CHECKPOINT, DECODER, FILES, PACKAGES, TOKENIZER_FILES,
     canonical_sha256, code_hashes, file_spec, read_json, verify_bundle, write_json,
 )
 from clauseanchor_core._inference import FeatureTokenizer, disjoint_candidates, window_candidates

@@ -75,3 +75,35 @@ Skips on a fresh clone, counted per test as pytest reports them:
 - Failure or limitation: on Windows the suite does not run clean on this laptop. The system Python 3.12 has unpinned packages (scipy 1.18.0, torch 2.12.1) and no `transformers`, and nothing was installed for this part. HEAD gave 543 run, 3 failures, 61 errors and 2 skipped. With this part, 552 run, 3 failures, 41 errors and 30 skipped. The 41 errors are the scripts' own `scipy==1.17.0` pin check (33) and the missing `transformers` (8, two of them whole modules). The 3 failures are tests that expect another message and get the scipy one. pytest stops at collection on the two modules that import `transformers`. The scipy check fires before scikit-learn loads, so the Application Control block on scikit-learn never came up. The 20 HEAD errors in tests that need the two folders became skips.
 - Not run: the gated tests with the real assets. That needs the two prepare scripts, about 950 MB of downloads.
 - Exact next action: 5-A4 runs this suite in CI on `ubuntu-24.04`, with the same installs.
+
+## 2026-12-07: Part 5-D1, map the pipeline and pin the training packages
+
+- Goal: tidy the ML track before model v1 without touching v0's evidence. Brief: `.handoff/5-D_model_v1_prompt.md`, part 5-D1.
+- Starting commit: `76dc60f`.
+- Environment: WSL2 Ubuntu 24.04, Python 3.12.3, as root. The tests ran in a fresh copy of the working tree under `/root/ca`, with the 5-A venv (`torch==2.9.1+cpu`, `ml/requirements-baseline.txt`, `pytest==9.1.1`). A second venv, made for this part, resolved the training pins.
+- Commands: `python -m unittest discover -s ml/tests`, `python -m pytest ml/tests -p no:cacheprovider -q`, `python -m pyflakes ml/tests`, `python -m pip check`.
+
+What changed:
+
+- `Pipeline.md` is new. It lists every step from the CUAD source to an exported bundle, read from the code, and what v1 cannot reuse.
+- No script was removed. The decoder validation identity records a digest of each file in `ml/scripts/`. No top-level name in the ML code goes unused. Five unused imports stay in four scripts for the same reason.
+- 19 unused imports came out of 13 files in `ml/tests/`. No test or assertion changed.
+- `ml/requirements-data.in` is pinned: `huggingface_hub==0.36.2`, `PyYAML==6.0.3`.
+- `ml/requirements-train.txt` is new: `torch==2.9.1+cu126`, `transformers==4.57.6`, `tokenizers==0.22.2`, `safetensors==0.7.0`, `numpy==2.3.5`, `scipy==1.17.0`, `sentencepiece==0.2.3`, `protobuf==7.36.2`. The cu126 build is for Kaggle's P100: the cu128 build has no kernels for it. torch installs first, from the PyTorch index; the file has no extra index.
+- `README_ML.md` no longer offers an Intel Mac: torch 2.9.1 has no build for it (finding 5 of the 5-A review).
+
+Read from the model repository on 7 December 2026: `microsoft/deberta-v3-base` is at `8ccc9b6f36199bec6961081d44eb72fb3f7353f3` and publishes `pytorch_model.bin`, with no safetensors file. Its fast tokenizer adds 3 special tokens to a pair. 8 of the 46 questions are over 64 tokens, the longest is 102 and none is over 128.
+
+Results:
+
+| Check | Result |
+|---|---|
+| `unittest`, Linux | 600 run, 72 skipped, 0 failures |
+| `pytest`, Linux | 530 passed, 89 skipped, 197 subtests (as in 5-A3) |
+| `pyflakes ml/tests` | No undefined name, no unused import |
+| `pip check` on the training pins | Clean |
+
+- Review of the diff: it led to the two-step torch install, and in `Pipeline.md` to the full manifest path, the scope of the `check-ignore` rule, the local package install, the step 3 defaults, the source of the DeBERTa facts and what the script digests bind. The suite ran again afterwards on a new copy, with the same counts, and the training pins resolve without the extra index.
+- Left for Aryan: nothing refers to `ml/requirements.txt` (three comment lines) or `ml/notebooks/00_environment_check.ipynb`. Neither was deleted.
+- Limitations: the cu126 build was not installed. A CPU build of torch 2.9.1 stood in for it, and the index lists `2.9.1+cu126`. Kaggle's Python version is not checked yet, and the scripts need 3.12. No data or training step ran. The ML suite did not run on Windows.
+- Exact next action: 5-D2 declares the v1 experiment before any training.

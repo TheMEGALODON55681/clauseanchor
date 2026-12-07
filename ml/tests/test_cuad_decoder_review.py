@@ -14,7 +14,7 @@ SCRIPTS = Path(__file__).resolve().parents[1] / "scripts"
 if str(SCRIPTS) not in sys.path:
     sys.path.insert(0, str(SCRIPTS))
 
-from check_cuad_families import canonical_sha256, read_json
+from check_cuad_families import canonical_sha256
 from cuad_development import POLICY as ORIGINAL_POLICY, aggregate, match_counts
 import cuad_checkpoints as checkpoints
 import review_cuad_decoder as review

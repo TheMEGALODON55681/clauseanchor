@@ -6489,3 +6489,36 @@ The Attacker round ended while it was still finding bombs. What remains is bound
 ### Next action
 
 Aryan commits and pushes. CI then runs `test_bombs.py` on its own machine for the first time.
+
+## 2026-12-07: Part 5-D1, the ML track mapped ahead of model v1
+
+Start of Phase 5-D from `.handoff/5-D_model_v1_prompt.md`, at `76dc60f`. The work is in `ml/` and `docs/ml/`; the full record is in `docs/ml/BuildLog.md`. No file under `backend/` or `frontend/` changed.
+
+- `docs/ml/Pipeline.md` maps the scripts. The v0 bundle records digests of seven core files, so 5-C2 and v1 both need a way in that leaves them untouched (`Phases.md`, 5-C note).
+- CodeRabbit finding 5 of the 5-A review is closed: `docs/ml/README_ML.md` no longer offers an Intel Mac.
+- Noted for 5-C4: `frontend/src/api/fixtures.ts` still stamps `parser_version` 1.4.0.
+- Not done: `/gstack-plan-eng-review`, which Rules section 7 asks for at the start of a phase, did not run before this part.
+
+| Check | Result |
+|---|---|
+| `ruff format --check`, `ruff check` | Clean |
+| Backend `pytest`, Windows | 2164 passed, 27 skipped |
+| ML `unittest`, Linux | 600 run, 72 skipped, 0 failures |
+
+### Reviews
+
+- ponytail-review: nothing to cut.
+- Codex, read-only, on the part diff: seven findings, none on the removed test imports or package coverage.
+  - `requirements-train.txt` used `--extra-index-url`. Fixed: torch installs first from the PyTorch index, as the baseline file does for CPU torch. A hashed lock of the transitive packages was not added: no requirements file in this repository has one, and the brief asks for exact direct pins.
+  - "`source_manifest.json` is not tracked": not so. The tracked file is `data/raw/cuad/source_manifest.json`, one folder above the one Codex checked. The table now writes the full path.
+  - Fixed in `Pipeline.md`: the `check-ignore` rule was stated for all scripts, the local package install was missing, the step 3 defaults were missing, the DeBERTa facts had no stated source, and the reason not to edit scripts was unclear.
+
+### Processes
+
+- Servers 0, browsers 0. The distro ran the ML suite twice and the pin resolution, and stopped through `wsl --terminate Ubuntu-24.04`.
+- New under `/root/ca`: `trainvenv`, `hfcache`, `ml-5d1`, `ml-5d1-r2`, `reqdry-5d1` and `cq.json`. One test script cleared `trainvenv` and `ml-5d1` before creating them; neither existed, so nothing was lost.
+- Git was read-only on this repository. The test copies under `/root/ca` ran `git init`.
+
+### Suggested commit
+
+`chore(ml): map the pipeline and pin the training packages`

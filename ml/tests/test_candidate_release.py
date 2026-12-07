@@ -2,7 +2,6 @@
 from contextlib import redirect_stdout
 from copy import deepcopy
 import io
-import json
 import os
 from pathlib import Path
 import shutil
@@ -19,7 +18,7 @@ sys.path[:0] = [str(REPO/'ml'), str(REPO/'ml/scripts')]
 import package_candidate_release as package
 import check_candidate_release as check
 from clauseanchor_core import (
-    AnalysisCancelled, AnalysisResult, CategoryResult, ClauseFinding, ProgressEvent, Span, text_digest,
+    AnalysisCancelled, AnalysisResult, CategoryResult, ClauseFinding, ProgressEvent, Span,
 )
 
 

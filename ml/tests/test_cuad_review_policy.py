@@ -14,7 +14,7 @@ if str(SCRIPTS) not in sys.path:
 from check_cuad_families import canonical_sha256, member_record, read_json
 from cuad_review_policy import (
     LEGACY_PATH, TITLE_PATH, POLICY_DOC, REVIEW_POLICIES, REVIEW_DOCS,
-    evidence_digest, preparation_view, question_holds, validate_review_manifest,
+    preparation_view, question_holds, validate_review_manifest,
 )
 from test_cuad_families import synthetic_fixture
 

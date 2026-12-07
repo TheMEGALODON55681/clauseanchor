@@ -6,7 +6,6 @@ from contextlib import ExitStack, redirect_stdout
 from copy import deepcopy
 from datetime import datetime
 from io import StringIO
-import json
 from pathlib import Path
 import shutil
 import sys
@@ -26,7 +25,6 @@ import cuad_calibration as cal
 import test_cuad_decoder_validation as saved_fixture
 from check_cuad_families import canonical_sha256, read_json
 from cuad_checkpoints import replace_json
-from cuad_development import match_counts
 from run_cuad_baseline import atomic_json
 
 POLICY=read_json(REPO/runner.CONFIG)

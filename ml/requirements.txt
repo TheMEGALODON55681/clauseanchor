@@ -1,3 +1,0 @@
-# Phase 1 runtime uses only the Python standard library.
-# Install the local package with: python -m pip install -e ./ml
-# Training dependencies will be recorded separately after compatibility checks.

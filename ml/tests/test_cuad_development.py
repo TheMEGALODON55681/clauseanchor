@@ -1,6 +1,5 @@
 """Offset decoding, maximum-overlap matching and complete development coverage."""
 
-from copy import deepcopy
 import json
 from pathlib import Path
 import sys

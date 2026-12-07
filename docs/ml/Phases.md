@@ -459,3 +459,16 @@ message for Tanishq to use in VS Code Source Control. Do not commit/push on his
 behalf or supply terminal commit/push commands. Keep weights,
 feature arrays, saved candidate records and generated JSON reports outside Git;
 commit code, tests, configurations and measured Markdown summaries.
+
+## Model v1 (Phase 5-D, from 7 December 2026)
+
+Owner: Aryan. Everything above is v0 and stays as written. v0's numbers are the baseline v1 is measured against. The brief is `.handoff/5-D_model_v1_prompt.md`, and `Pipeline.md` maps the scripts.
+
+| Part | Status | Completion gate |
+|---|---|---|
+| 5-D1. Clean up | Done 7 December 2026 | Pipeline map checked against the code; data and training packages pinned; no frozen file touched |
+| 5-D2. Declare | Not started | Arms, selection metric, CPU gate and ship rule written before any training |
+| 5-D3. Inputs and smoke | Not started | Rebuilt inputs match v0's digests; both arms train, resume, evaluate and export on the laptop |
+| 5-D4. Kaggle notebook | Not started | One arm for each notebook version; Aryan runs both |
+| 5-D5. Select and test | Not started | Selection, calibration and policy frozen before the one test run |
+| 5-D6. Ship | Not started | v1 replaces v0 only under the declared rule |

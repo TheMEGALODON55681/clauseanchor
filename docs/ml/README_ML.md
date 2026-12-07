@@ -13,7 +13,7 @@ py -3.12 -m venv .venv
 .\.venv\Scripts\python.exe -m unittest discover -s .\ml\tests -v
 ```
 
-On Linux or macOS with Python 3.12 installed, or in WSL2:
+On Linux, on a Mac with Apple silicon or in WSL2, with Python 3.12 installed (torch 2.9.1 has no build for Intel Macs):
 
 ```bash
 python3.12 -m venv .venv
@@ -23,6 +23,8 @@ python3.12 -m venv .venv
 .venv/bin/python ml/scripts/check_contract.py
 .venv/bin/python -m unittest discover -s ml/tests -v
 ```
+
+`Pipeline.md` lists every step from the CUAD source to an exported bundle. The v1 training run installs `ml/requirements-train.txt`.
 
 The tests are written for `unittest`. pytest runs them too (`python -m pytest ml/tests`) once you install it.
 

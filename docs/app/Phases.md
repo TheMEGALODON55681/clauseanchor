@@ -771,7 +771,7 @@ The phase-start review on 29 November changed the brief in four places (`BuildLo
   `test(backend): keep the 27 November probe battery as tests`
   The 27 November probes are now tests, built from synthetic files at test time. A seeded fuzz sends 500 damaged copies each of a PDF and a DOCX through `parse_document`, type check included. Each one parses or raises `ParseError`. Fifteen malformed requests never get a 500 or their own input back. Three static paths that climb out of the built frontend get 404, never the file beside it. Forty sessions opened at once get exactly 25 sessions and 15 `SESSION_LIMIT` refusals. Twelve uploads at once get 202 or `QUEUE_FULL` and nothing else. The loop runs 15 rounds of session, upload, parse and end, not 200. A Windows round cost 0.5 to 3 s, most of it spent by a fresh child importing the parser. So 200 rounds would add 2 to 10 minutes. The loop checks that threads and open handles hold level. A leak of one per round grows the count by 14, while 200 rounds alone would not reach Linux's limit of 1,024 descriptors. It carries the `slow` mark, and the default run includes it. Aryan's two review notes settled the open question: coverage.py measured branch coverage once, from a scratch venv in WSL2, and the repository gained no dependency. It found 95 percent. Eight branches that handle hostile DOCX markup or a failed store write had no test, and now each has one. The 30 new cases add 9 to 33 s to the Windows suite. The phase-end reviews added five more, for how the parse queue reads a peak the child reports. They fixed two comments and two test details and found nothing else (`BuildLog.md`, 5-A review).
 
-5-A closed on 1 December 2026. A second run of the phase-end diff review, over `6ff0011` to `f5e7dd9`, found five problems. The loop test checked the parse queue's map before the worker had emptied it. `Development.md` had two problems: the Linux copy step failed on a tracked file deleted on disk, and the setup step wiped all of `~/ca`. The 5-A4 entry above still called the first CI run pending. `docs/ml/README_ML.md` offers macOS where the pinned CPU torch has no Intel build. A follow-up commit fixes the first four. The fifth waits for Aryan, who owns `docs/ml/` (`BuildLog.md`, Phase 5-A review).
+5-A closed on 1 December 2026. A second run of the phase-end diff review, over `6ff0011` to `f5e7dd9`, found five problems. The loop test checked the parse queue's map before the worker had emptied it. `Development.md` had two problems: the Linux copy step failed on a tracked file deleted on disk, and the setup step wiped all of `~/ca`. The 5-A4 entry above still called the first CI run pending. `docs/ml/README_ML.md` offers macOS where the pinned CPU torch has no Intel build. A follow-up commit fixes the first four. The fifth waits for Aryan, who owns `docs/ml/` (`BuildLog.md`, Phase 5-A review). 5-D1 fixed it on 7 December 2026.
 
 ### 5-B: close the three PDF bomb gaps
 
@@ -805,6 +805,24 @@ After 5-B1 was committed, Aryan decided that `parser_version` moves from 1.4.0 t
   `tests/test_bombs.py` builds each class small and checks its code and where its limit stopped it, through the real parse child as well as in one process, with a peak ceiling on Linux. It holds 82 cases.
 
 **Phase 5-B review.** The phase-end reviews ran over the range from `32fbb6c`. They found more files that passed the budgets, and each is now closed and tested: library walks repeated over one list or dictionary, a reference to itself, a DOCX of very many parts, and the document information retried key by key. The brief asks for new bombs until none can be found. That round ended first, so slow files the limits do not price remain, bounded by the 120 s kill and the 1,536 MiB cap (`SystemAudit.md` 2.3; `BuildLog.md`, Phase 5-B review). 5-B closed as it stands on 7 December 2026, with no CPU limit in the child. A shorter kill belongs to 4-C.
+
+### 5-C: noted ahead of its start
+
+- 5-C2 wires rules into the real analyzer. The v0 model bundle records a digest of seven files in `ml/clauseanchor_core/`, `analyzer.py` among them, and the app refuses the bundle if one changes (`docs/ml/Pipeline.md` section 7). Settle how before 5-C2 edits the core.
+- 5-C4: `frontend/src/api/fixtures.ts` still stamps `parser_version` 1.4.0. The parser has been at 2.0.0 since 5-B. Fix it in that part.
+
+### 5-D: model v1
+
+Aryan owns the ML track. 5-D builds model v1 as v0 was built: a declared experiment, frozen splits and one look at test (`.handoff/5-D_model_v1_prompt.md`). The v0 configs, reports and identities stay as they are. Training runs on Kaggle.
+
+- [x] **5-D1** Clean up, without touching v0's evidence
+  `chore(ml): map the pipeline and pin the training packages`
+  `docs/ml/Pipeline.md` now lists every script from raw CUAD to an exported bundle, read from the code, with what v1 cannot reuse. No script could be removed: a v0 identity records a digest of each one. The part also removed 19 unused imports from the ML tests. `ml/requirements-data.in` is pinned, and `ml/requirements-train.txt` is new (`docs/ml/BuildLog.md`).
+- [ ] **5-D2** Declare the v1 experiment
+- [ ] **5-D3** Rebuild the inputs and smoke both arms on the laptop
+- [ ] **5-D4** The Kaggle notebook. Aryan then runs both arms
+- [ ] **5-D5** Select, calibrate, freeze, test once
+- [ ] **5-D6** Ship, if the declared rule says so
 
 ---
 

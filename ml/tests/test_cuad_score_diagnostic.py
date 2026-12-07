@@ -1,6 +1,5 @@
 """Whole-score ties, assignment changes, document uncertainty and saved-run replay."""
 
-from collections import defaultdict
 from contextlib import ExitStack, redirect_stdout
 from copy import deepcopy
 from io import StringIO

@@ -22,7 +22,7 @@ import cuad_calibration
 import test_cuad_calibration as calibration_fixture
 import test_cuad_decoder_validation as decoder_fixture
 from clauseanchor_core import CandidateOnlyAnalyzer, AnalysisContext, to_dict, from_dict, validate_result, text_digest
-from clauseanchor_core._inference import window_candidates, disjoint_candidates
+from clauseanchor_core._inference import disjoint_candidates
 from check_cuad_families import canonical_sha256, read_json
 from cuad_checkpoints import replace_json
 from run_cuad_baseline import atomic_json
