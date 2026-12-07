@@ -5931,3 +5931,167 @@ Line ends: each edit kept its file's ending. `pdf.py`, `errors.py` and `build.py
 ### Next action
 
 Aryan commits and pushes. Then 5-B3, stop text extraction at the cap, which starts with the glyph count of finding 5.
+
+## 2026-12-07: Part 5-B3, stop text extraction at the cap
+
+Part 5-B3 of `.handoff/5-B_pdf_bomb_prompt.md`. The tree was at `796bd52`, with 5-B2 committed and pushed. Baselines: backend 2000 passed and 27 skipped on Windows, 1975 passed and 34 skipped on Linux. This part changes `pdf.py`, `docx.py`, `errors.py`, their tests and the docs. No frontend file changes.
+
+### Decisions applied
+
+Aryan's decisions before and during this part:
+
+1. All four additions of 5-B2 stay.
+2. No new CPU or wall-clock limit in the child. Record the pdfminer loops that nothing prices in `SystemAudit.md` 2.3 as accepted, bounded by the 120 s kill, with 4-C as owner.
+3. No more prices after the glyph count unless a bomb passes 10 s.
+4. 100,000 glyphs on one page.
+5. One 16 MiB cap on all the XML of a DOCX together, in place of the cap on each part that the phase-start list named.
+6. Fix both bombs that the probes found before any code. The form of numbers needed one price, which is the exception to item 3.
+
+### Probes before any code
+
+On `796bd52`, through the real parse child on Windows, two files that no earlier part had tried ran to the 120 s kill:
+
+- A form that holds one array of 400,000 numbers, drawn 2,000 times (Z17, 1,761 bytes). It runs few operators and draws no glyph, so no limit saw it.
+- A DOCX with 2,000 footnote relationships that all name one part of 150,000 elements (9,082 bytes). The reader parsed the part again for each one.
+
+### Design
+
+- `_render_char` takes the place of `PDFLayoutAnalyzer.render_char` of pdfminer.six 20260107, where every glyph of a page or a form becomes an object, each time it is drawn. It counts the glyph and the code points of its text that are not whitespace, and raises past a limit. pdfplumber's aggregator reaches it through `super()`, and a pin test fails if that changes.
+- `_read` reads one page at a time and drops its layout with `page.close()`. It stops once the words read so far must make the text longer than 500,000 code points: each word's code points that are not whitespace, and one break between words. The assembler strips spaces at the end of a line, so the count takes nothing it might drop.
+- `_CountedParser.fillfp` charges the bytes of a content stream that runs again to the priced counter of 5-B2.
+- `_unpack` counts the members that start like XML against 16 MiB as it reads them. A part is found by its relationship, whatever its name or content type says, so `_is_xml` goes by bytes. Byte order marks, zero bytes and blanks may stand before the first `<`.
+- `notes()` walks each part once.
+
+### Files changed
+
+- `backend/app/parsing/errors.py`: three limits, each with its measured basis.
+- `backend/app/parsing/pdf.py`: the glyph count, the page by page read and the price of a stream run again.
+- `backend/app/parsing/docx.py`: the XML count and the notes fix.
+- `backend/tests/test_pdf.py` and `backend/tests/test_docx.py`: 47 new tests.
+- `docs/app/ParserContract.md` (sections 9, 11 and 12.4), `docs/app/API.md`, `docs/app/Architecture.md`, `docs/app/SystemAudit.md` (section 2.3), `docs/app/Phases.md` (5-B), `docs/app/ReadmeClaims.md`, `README.md` (test and line counts), this entry.
+
+### The limits
+
+Each real maximum comes from the 33 real files in `data/`, counted with the code this part ships, on Windows.
+
+| Limit | Value | Real maximum | Multiple |
+|---|---|---|---|
+| `MAX_PAGE_GLYPHS` | 100,000 | 6,739 | 14.8 |
+| `MAX_GLYPHS`, every page together | 1,000,000 | 172,994 | 5.8 |
+| `MAX_TEXT_CHARS`, drawn code points that are not whitespace | 500,000 | 148,024 | 3.4 |
+| `MAX_DOCX_XML_BYTES` | 16,777,216 | 898,646 | 18.7 |
+| `MAX_PRICED_NANOSECONDS`, unchanged | 2,500,000,000 | 633,443,392 | 3.95 |
+
+The price of a stream run again is 3,500 ns a byte, the slowest content input found on Windows (names with no space between them, against 2,000 to 3,200 for numbers, arrays, strings, braces and escapes). A real file runs at most 22,489 bytes again, 0.08 s of priced work, and the priced maximum of the real files does not move.
+
+### The bomb table on Linux
+
+Each file went through the real parse child (`CappedProcess`, the 1,536 MiB cap, the 120 s kill) in WSL2, Ubuntu 24.04, as root in a copy. "Before" is `796bd52`, "now" the final tree. Peak is `VmPeak`, the address space the cap limits, so these figures run higher than the resident memory in the 5-B2 table. The builders hold synthetic text only.
+
+| File | Size | Before | Now |
+|---|---|---|---|
+| Z1. one 5,000 glyph string in a form drawn 100 times | 962 B | parsed as 500,000 characters, 9.58 s, 1,135 MiB | `TOO_MUCH_TEXT`, 0.61 s, 127 MiB |
+| Z1b. the same drawn 101 times | 962 B | `TOO_MUCH_TEXT`, 9.40 s, 1,140 MiB | `TOO_MUCH_TEXT`, 0.60 s, 127 MiB |
+| Z1c. one string of 500,000 glyphs on one page | 1,231 B | parsed as 500,000 characters, 9.44 s, 1,132 MiB | `TOO_MUCH_TEXT`, 0.61 s, 129 MiB |
+| Z1d. the form of Z1 once on each of 100 pages | 30,280 B | `TOO_MUCH_TEXT`, 8.45 s, 1,037 MiB | `TOO_MUCH_TEXT`, 7.75 s, 72 MiB |
+| Z15. 5,000 spaces in a form drawn 2,000 times | 996 B | the child crashed at the cap with no answer, 10.48 s | `TOO_MUCH_TEXT`, 0.59 s, 127 MiB |
+| Z17. 400,000 numbers in a form drawn 2,000 times | 1,761 B | killed at 120.08 s | `TOO_MUCH_TEXT`, 0.89 s, 105 MiB |
+| T480. 480,000 characters on 100 pages | 46,931 B | parsed, 8.33 s, 1,011 MiB | parsed, 8.30 s, 89 MiB |
+| T600. 600,000 characters on 100 pages | 50,350 B | `TOO_MUCH_TEXT`, 11.02 s, 1,246 MiB | `TOO_MUCH_TEXT`, 8.49 s, 92 MiB |
+| One page of 53,912 glyphs | 799 B | parsed, 1.06 s, 175 MiB | parsed, 1.08 s, 175 MiB |
+| One page of 100,000 glyphs | 844 B | parsed, 1.88 s, 274 MiB | parsed, 1.86 s, 274 MiB |
+| One page of 200,000 glyphs | 941 B | parsed, 3.49 s, 489 MiB | `TOO_MUCH_TEXT`, 0.61 s, 128 MiB |
+| G10. 10 pages of 99,999 spaces | 4,476 B | `PARSE_MEMORY_LIMIT`, 12.49 s | `NO_TEXT_FOUND`, 16.78 s, 264 MiB |
+| G11. 11 pages of 99,999 spaces | 4,880 B | `PARSE_MEMORY_LIMIT`, 12.38 s | `TOO_MUCH_TEXT`, 16.57 s, 263 MiB |
+| L8. one 8 MiB stream of names, run once | 8,863 B | `NO_TEXT_FOUND`, 15.92 s, 148 MiB | `NO_TEXT_FOUND`, 16.12 s, 148 MiB |
+| A 700 KB form of names drawn twice | 1,604 B | `NO_TEXT_FOUND`, 2.89 s, 67 MiB | `NO_TEXT_FOUND`, 2.75 s, 71 MiB |
+| The same drawn three times | 1,604 B | `NO_TEXT_FOUND`, 4.09 s, 67 MiB | `TOO_MUCH_TEXT`, 2.73 s, 71 MiB |
+| `S_many_runs`: 2 million runs in one paragraph | 112,692 B | `TOO_MUCH_TEXT`, 2.62 s, 881 MiB | `TOO_MUCH_TEXT`, 0.15 s, 78 MiB |
+| 24 headers of 4 MiB each | 155,926 B | `MALFORMED_FILE`, 2.04 s, at the cap | `TOO_MUCH_TEXT`, 0.15 s, 77 MiB |
+| 690,000 empty runs, under 4 MiB of XML | 7,118 B | `NO_TEXT_FOUND`, 0.70 s, 152 MiB | `NO_TEXT_FOUND`, 0.73 s, 152 MiB |
+| 1,380,000 empty runs, under 8 MiB | 13,162 B | `NO_TEXT_FOUND`, 1.24 s, 244 MiB | `NO_TEXT_FOUND`, 1.33 s, 245 MiB |
+| 2,795,520 empty runs, at the cap | 25,534 B | `NO_TEXT_FOUND`, 2.36 s, 434 MiB | `NO_TEXT_FOUND`, 2.47 s, 434 MiB |
+| 1,863,680 elements with an attribute each, at the cap | 33,666 B | `NO_TEXT_FOUND`, 1.84 s, 747 MiB | `NO_TEXT_FOUND`, 1.85 s, 747 MiB |
+| 2,000 footnote relationships to one part | 9,082 B | parsed, 105.18 s, 98 MiB | parsed, 0.21 s, 80 MiB |
+
+The brief's green line: the 600,000 character PDF is refused at 92 MiB, where the whole parse peaked at 1,246 MiB. Its time fell less, from 11.0 to 8.5 s, because the file is 1.2 times the limit and most of it must be read before the refusal.
+
+A first Linux run of the new code shared the laptop with the review and read the one-page files at twice their time. Three rounds of old and new in turn, with nothing else running, gave: T480 8.55 to 8.68 s before and 8.00 to 8.25 s now; the 100,000 glyph page 1.80 to 1.87 s and 1.82 to 1.85 s; the 53,912 glyph page 1.01 to 1.02 s and 1.02 s. The counting costs nothing that these runs can see.
+
+On Windows the same new code took 33 to 41 s for L8 and 40 s for G10 and G11, about twice the Linux time or more.
+
+### Findings during the part
+
+1. A glyph can map to text that ends in spaces. The first version of the page by page stop counted each word with them, and refused a file whose text is 3 characters under a limit of 5. A failing test came first, and the count now takes only code points that are not whitespace.
+2. A part is found by its relationship, and the reader parses a footnotes target whatever its content type says. So the XML count cannot trust a name or a content type.
+3. The pinned lxml refuses EBCDIC on Windows and on Linux (libxml2 2.14.6), so `_is_xml` looks for no EBCDIC bytes. A test fails if a new reader accepts it.
+4. The first run of a content stream is not priced. An 8 MiB stream of tiny operands takes 16 s on Linux and 33 to 41 s on this laptop. The price of a stream run again cannot cover first runs: one real file runs 1,218,831 bytes of content, which at 3,500 ns would be 4.3 s against the 2.5 s limit.
+5. Ten pages of spaces now run longer than before, 16.8 s against 12.5 s on Linux, because before they died at the memory cap. A total limit of 600,000 glyphs, 3.5 times the real maximum, would end them at about 10 s (estimated, not run). It stays at 1,000,000 unless Aryan wants it lower.
+
+### Red and green
+
+Red first: 45 of the new tests failed on `796bd52` for the missing behaviour (no limit raised, or no `_render_char`, `_REPLAY_NS` or `_is_xml`), while the 434 other tests of the two files passed. One test, that images and zero bytes do not count as XML, passed there by design. The test of finding 1 failed with `TOO_MUCH_TEXT` before its fix. Green: all pass.
+
+The first versions of two tests built their bombs at full size, and with no limit yet one of them could have filled the laptop's memory. Stopping the task ended it, and both tests now draw a little past their limit.
+
+### Real files
+
+All 33 files in `data/cuad_smoke/`, `data/docx_smoke/` and `data/indian/` give the same SHA-256 of their `to_json` output as they gave on `796bd52`, on Windows. A scratch folder outside the repo holds only hashes and counts.
+
+### Tests
+
+| Run | Result |
+|---|---|
+| Windows | 2047 passed and 27 skipped in 141.25 s |
+| Linux, WSL2, a fresh copy of the tree | 2022 passed and 34 skipped in 52.26 s |
+| `ruff format --check`, `ruff check` | clean |
+
+The 47 new tests account for both rises.
+
+### Over-engineering review
+
+One cut, now made: `_is_xml` looked for the first bytes of EBCDIC XML, a form the reader refuses. The page by page text count stays, because the brief asks for it.
+
+### Correctness review
+
+One pass of the Codex CLI over the diff, in a read-only sandbox. It found nothing in the PDF hooks, the counting, the early stop, the `ContextVar`s, ways around the XML count for XML the reader can parse, the notes fix, privacy or the pin tests. It found one thing:
+
+| Finding | Result |
+|---|---|
+| A member that starts with `<` counts even when nothing would parse it, so a DOCX that parsed before, with 17 MiB of such non-XML data, is now refused | Not changed. Only a parse shows whether a member is XML, and its name and content type are the sender's to choose. Counting only what gets parsed would mean copying python-docx's loading into the archive pass. No real file comes near. Recorded in `ParserContract.md` 12.4 and put to Aryan |
+
+### Copy
+
+Copy passes (copywriting, copy-editing, stop-slop) over this entry and the new text of `ParserContract.md`, `Architecture.md`, `SystemAudit.md` and `Phases.md`, with the added words of `API.md`. They made the passive sentences in the doc text active.
+
+### Checks
+
+| Check | Result |
+|---|---|
+| Attribution scrub (Rules section 1, as written) | no output |
+| Tool-name grep, both forms | no output |
+| Dash scan, U+2013 and U+2014, with a control file | control found, 0 hits in the changed files |
+
+Line ends: each edit kept its file's ending. `pdf.py`, `docx.py`, `errors.py` and `SystemAudit.md` are LF. The test files, `README.md`, `Phases.md`, `ParserContract.md`, `API.md`, `Architecture.md`, `ReadmeClaims.md` and this log are CRLF.
+
+### Processes
+
+- Servers 0, browsers 0. The distro ran the Linux tests and probes and stopped through `wsl --terminate Ubuntu-24.04`. `wsl --list --verbose` showed it `Stopped`.
+- Each Linux run made a new copy under `/root/ca` and deleted nothing. Five `copy.*` folders stay there.
+- Test and probe runs went one at a time. The review ran beside two of the Linux runs, which is why the timing was taken again. Scratch scripts and probe files stayed in the session's scratch folder.
+- Git was read-only: `status`, `diff`, `log`, `ls-files` and `archive`.
+
+### Not verified
+
+- python-docx keeps the parts it has walked in a list, so a package of very many parts costs the square of their number. Read in its source, not probed. For the phase-end Attacker.
+- The other unpriced loops in pdfminer (`SystemAudit.md` 2.3).
+- Parse times on the Azure replica (4-C).
+- The `VmPeak` of each real file (5-B4), and the tests that keep every bomb class closed (5-B5).
+
+### Suggested commit
+
+`fix(parser): stop a file once its glyphs or XML pass a limit`, body `PDF glyphs and DOCX XML are now counted as they are read.`
+
+### Next action
+
+Aryan commits and pushes. Then 5-B4, prove nothing real changed.

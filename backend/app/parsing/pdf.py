@@ -16,6 +16,7 @@ import pdfplumber
 from pdfminer import pdfdocument, pdffont, pdfinterp
 from pdfminer.ascii85 import ascii85decode, asciihexdecode
 from pdfminer.cmapdb import CMapParser
+from pdfminer.converter import PDFLayoutAnalyzer
 from pdfminer.pdfdocument import PDFPasswordIncorrect
 from pdfminer.pdfexceptions import PDFNotImplementedError
 from pdfminer.pdffont import PDFFont, TrueTypeFont, Type1FontHeaderParser
@@ -49,11 +50,14 @@ from app.parsing.errors import (
     MAX_DECODED_BYTES,
     MAX_DECODED_CONTENT_BYTES,
     MAX_DRAWS,
+    MAX_GLYPHS,
     MAX_OPERATORS,
+    MAX_PAGE_GLYPHS,
     MAX_PAGE_OPERATORS,
     MAX_PDF_PAGES,
     MAX_PRICED_NANOSECONDS,
     MAX_REPLAYED_OPERATORS,
+    MAX_TEXT_CHARS,
     ErrorCode,
     ParseError,
     WarningCode,
@@ -156,6 +160,7 @@ _RANGE_NS = 1630  # an entry a range adds, to a map or to the widths of a font
 _FONT_NS = 121_000  # a font built
 _RESOURCE_NS = 623  # a resource entry set up for a page or a form, at each draw
 _OPEN_NS = 100_000  # a content stream opened, for a page, a list of streams or a form drawn
+_REPLAY_NS = 3500  # a byte of a content stream run again, which is read in full at each run
 _RESOURCE_KEYS = ("Font", "ColorSpace", "ProcSet", "XObject")  # the ones init_resources reads
 _IMAGE_FILTERS = (
     *LITERALS_CCITTFAX_DECODE,
@@ -437,6 +442,9 @@ class _Work:
     replayed: int = 0  # run from a stream in ran, so the same bytes again
     draws: int = 0  # Do, which draws a form or an image
     nanoseconds: int = 0  # the priced work outside the operators
+    glyphs: int = 0  # drawn, in forms and again included
+    page_glyph_start: int = 0  # glyphs when the page being read began
+    characters: int = 0  # code points of those glyphs' text that are not whitespace
 
 
 _work: ContextVar[_Work | None] = ContextVar("work", default=None)
@@ -456,11 +464,11 @@ class _CountedParser(PDFContentParser):
     """Takes the place of PDFContentParser in PDFPageInterpreter.execute of pdfminer.six
     20260107, the pinned version, which runs page content and every form each time it is
     drawn. Counts each operator before the interpreter runs it, and prices each stream opened
-    (5-B2). The lexer opens the next stream to see where a token with no byte after it ends, so
-    that last operator counts as run again, or not, with the stream that follows: the count of
-    runs again is off by one at such a boundary, in either direction. A file can hide one
-    operator of each stream that way, but that operator still counts toward the page and file
-    totals, and the stream is still priced as an open."""
+    (5-B2), with the bytes of one run again (5-B3). The lexer opens the next stream to see where
+    a token with no byte after it ends, so that last operator counts as run again, or not, with
+    the stream that follows: the count of runs again is off by one at such a boundary, in either
+    direction. A file can hide one operator of each stream that way, but that operator still
+    counts toward the page and file totals, and the stream is still priced as an open."""
 
     replaying = False
 
@@ -499,10 +507,12 @@ class _CountedParser(PDFContentParser):
         opened = super().fillfp()
         work = _work.get()
         if opened and work is not None:
-            objid = stream_value(self.streams[self.istream - 1]).objid  # never None in execute
-            self.replaying = objid in work.ran
-            work.ran.add(objid)
+            stream = stream_value(self.streams[self.istream - 1])
+            self.replaying = stream.objid in work.ran  # objid is never None in execute
+            work.ran.add(stream.objid)
             _charge(_OPEN_NS)  # operators alone miss a list of streams that hold none
+            if self.replaying:  # and miss operands, of which one array can hold millions
+                _charge(_REPLAY_NS * len(stream.get_data()))
         return opened
 
     def do_keyword(self, pos: int, token: PSKeyword) -> None:
@@ -522,6 +532,33 @@ class _CountedParser(PDFContentParser):
 
 
 pdfinterp.PDFContentParser = _CountedParser  # type: ignore[misc]
+_make_glyph = PDFLayoutAnalyzer.render_char
+
+
+def _inked(text: str) -> int:
+    """The code points of text that are not whitespace, each of which reaches source_text."""
+    return len("".join(text.split()))
+
+
+def _render_char(self: PDFLayoutAnalyzer, *args: object, **kwargs: object) -> float:
+    """Stands in for PDFLayoutAnalyzer.render_char of pdfminer.six 20260107, where every glyph a
+    page or a form draws becomes an LTChar, each time it is drawn. Counts each one and stops past
+    a limit, before layout holds the page (5-B3)."""
+    advance = _make_glyph(self, *args, **kwargs)
+    work = _work.get()
+    if work is not None:
+        work.glyphs += 1
+        work.characters += _inked(self.cur_item._objs[-1].get_text())
+        if (
+            work.characters > MAX_TEXT_CHARS
+            or work.glyphs > MAX_GLYPHS
+            or work.glyphs - work.page_glyph_start > MAX_PAGE_GLYPHS
+        ):
+            raise ParseError(ErrorCode.TOO_MUCH_TEXT)
+    return advance
+
+
+PDFLayoutAnalyzer.render_char = _render_char  # type: ignore[method-assign]
 
 
 class _PricedCMapParser(CMapParser):
@@ -691,8 +728,9 @@ def _has_annotation_text(annots: object) -> bool:
 
 def _page(page: Page) -> _Page:
     work = _work.get()
-    if work is not None:  # every operator of the page runs inside this call
+    if work is not None:  # every operator and glyph of the page runs inside this call
         work.page_start = work.operators
+        work.page_glyph_start = work.glyphs
     width, height = float(page.width), float(page.height)
     covered = sum(
         max(0.0, min(image["x1"], width) - max(image["x0"], 0.0))
@@ -725,15 +763,17 @@ def _read(data: bytes) -> tuple[list[_Page], bool]:
         if len(sources) > MAX_PDF_PAGES:
             raise ParseError(ErrorCode.TOO_MANY_PAGES)
         _check_budget(sources)
-        pages = pdf.pages
-        read = (
-            [_page(p) for p in pages],
-            any(_has_annotation_text(p.page_obj.annots) for p in pages),
-        )
-        # Closed on success only, to drop the layout pdfplumber keeps for each page. close()
-        # builds every page first, so after an error it would read again what was refused (a
-        # 120,000-page file took 22 s to be refused). The stream is ours and needs no closing.
-        pdf.close()
+        pages: list[_Page] = []
+        length = -1  # source_text holds at least this: each word's ink and a break between (5-B3)
+        for page in pdf.pages:
+            pages.append(_page(page))
+            # Drops the layout, so one page is held at a time. pdf.close() is never called: it
+            # builds every page first, and the stream is ours and needs no closing.
+            page.close()
+            length += sum(_inked(word.text) + 1 for word in pages[-1].words)
+            if length > MAX_TEXT_CHARS:
+                raise ParseError(ErrorCode.TOO_MUCH_TEXT)
+        read = (pages, any(_has_annotation_text(p.page_obj.annots) for p in pdf.pages))
         # pdfplumber drops any error it meets while it reads the document information, so a
         # budget spent there raises nothing until here. The priced work stays over its limit
         # once it is, so a later charge would raise again, but the file need not make one.

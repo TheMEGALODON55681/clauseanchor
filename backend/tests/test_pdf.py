@@ -17,12 +17,13 @@ import pdfminer
 import pdfplumber
 import pytest
 from pdfminer import pdfdocument, pdffont, pdfinterp, pdftypes
+from pdfminer.converter import PDFLayoutAnalyzer, PDFPageAggregator
 from pdfminer.lzw import lzwdecode
 from pdfminer.pdfpage import PDFPage
 from pdfminer.pdftypes import PDFStream
 from pdfminer.psparser import LIT
 from pdfminer.runlength import rldecode
-from pdfplumber.page import Page
+from pdfplumber.page import Page, PDFPageAggregatorWithMarkedContent
 
 from app.parsing import pdf as pdf_module
 from app.parsing.assemble import TextAssembler
@@ -30,6 +31,7 @@ from app.parsing.detect import detect_type
 from app.parsing.errors import (
     MAX_DECODED_BYTES,
     MAX_DRAWS,
+    MAX_PAGE_GLYPHS,
     MAX_PAGE_OPERATORS,
     MAX_PDF_PAGES,
     MAX_PRICED_NANOSECONDS,
@@ -1589,6 +1591,165 @@ def test_the_priced_steps_stand_in_for_the_ones_in_the_pinned_pdfminer() -> None
     assert pdfinterp.PDFResourceManager.get_font is pdf_module._get_font
     assert "_cached_fonts" in pdf_module._build_font.__code__.co_names
     assert pdfinterp.PDFPageInterpreter.init_resources is pdf_module._init_resources
+
+
+# parse_pdf: glyphs counted as the interpreter draws them (5-B3)
+
+
+def showing(text: bytes, pages: int = 1) -> bytes:
+    """pages pages that each show text with one Tj, from one shared content stream."""
+    return drawing_pdf(b"BT /F1 1 Tf 72 720 Td (%s) Tj ET\n" % text, pages=pages)
+
+
+@pytest.mark.parametrize(
+    ("limit", "text", "count"),
+    [
+        ("MAX_TEXT_CHARS", b"abcd", 4),
+        ("MAX_TEXT_CHARS", b"abcd ef", 7),  # the space is in the text, not in the glyph count
+        ("MAX_GLYPHS", b"ab  cd", 6),  # a space is a glyph
+        ("MAX_PAGE_GLYPHS", b"ab  cd", 6),
+    ],
+    ids=["text", "text_with_a_space", "glyphs", "page_glyphs"],
+)
+def test_each_text_and_glyph_limit_passes_exactly_at_its_count(
+    limit: str, text: bytes, count: int, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(pdf_module, limit, count)
+    assert parse_pdf(showing(text)).page_count == 1
+    monkeypatch.setattr(pdf_module, limit, count - 1)
+    with pytest.raises(ParseError) as exc:
+        parse_pdf(showing(text))
+    assert exc.value.code == ErrorCode.TOO_MUCH_TEXT
+
+
+@pytest.mark.parametrize("limit", ["MAX_TEXT_CHARS", "MAX_GLYPHS", "MAX_PAGE_GLYPHS"])
+def test_drawing_stops_at_the_first_glyph_past_a_limit(
+    limit: str, work: list[pdf_module._Work], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(pdf_module, limit, 10)
+    with pytest.raises(ParseError) as exc:
+        parse_pdf(showing(b"x" * 1000))
+    assert exc.value.code == ErrorCode.TOO_MUCH_TEXT
+    assert (work[-1].glyphs, work[-1].characters) == (11, 11)
+
+
+def test_the_page_limit_counts_each_page_on_its_own(
+    work: list[pdf_module._Work], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(pdf_module, "MAX_PAGE_GLYPHS", 4)
+    assert parse_pdf(showing(b"abcd", pages=3)).page_count == 3
+    assert work[-1].glyphs == 12
+
+
+def test_a_glyph_counts_the_code_points_of_its_text_that_are_not_spaces(
+    work: list[pdf_module._Work],
+) -> None:
+    cmap = b"begincmap 1 beginbfchar <41> <007800200079> endbfchar endcmap"
+    content = pdf_stream(b"BT /F1 12 Tf 72 720 Td (A) Tj ET")
+    assert parse_pdf(mapped_pdf(cmap, content=content)).source_text == "x y"
+    assert (work[-1].glyphs, work[-1].characters) == (1, 2)
+
+
+def test_the_characters_counted_never_pass_the_length_of_the_text(
+    fixture_bytes: dict[str, bytes], work: list[pdf_module._Work]
+) -> None:
+    # The stop at MAX_TEXT_CHARS rests on this: a file that parses draws no more characters than
+    # its text holds.
+    parsed = 0
+    for name, data in fixture_bytes.items():
+        if not name.endswith(".pdf"):
+            continue
+        try:
+            doc = parse_pdf(data)
+        except ParseError:
+            continue
+        parsed += 1
+        assert 0 < work[-1].characters <= len(doc.source_text), name
+    assert parsed > 20
+
+
+@pytest.mark.parametrize("shown", [b"x", b" "], ids=["text", "spaces"])
+def test_a_long_string_in_a_form_drawn_again_stops_at_the_page_limit(
+    shown: bytes, work: list[pdf_module._Work]
+) -> None:
+    # Files Z1 and Z15: each draw is a handful of operators and 5,000 glyphs, so no operator
+    # limit sees them. Drawn a little past the limit only, so a run without it stays small.
+    content = b"BT /F1 1 Tf 10 400 Td (%s) Tj ET" % (shown * 5000)
+    with pytest.raises(ParseError) as exc:
+        parse_pdf(drawing_pdf(b"/Fm1 Do " * (MAX_PAGE_GLYPHS // 5000 + 5), form(content)))
+    assert exc.value.code == ErrorCode.TOO_MUCH_TEXT
+    assert work[-1].glyphs == MAX_PAGE_GLYPHS + 1
+
+
+def test_the_text_limit_stops_at_the_page_that_passes_it(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # Each page adds 6 characters that are no spaces and 8 to the text with its space and the
+    # break after it. The text passes 14 on page 2, long before the glyph count does.
+    read: list[int] = []
+    real = pdf_module._page
+
+    def record(page: Page) -> object:
+        read.append(page.page_number)
+        return real(page)
+
+    monkeypatch.setattr(pdf_module, "_page", record)
+    monkeypatch.setattr(pdf_module, "MAX_TEXT_CHARS", 14)
+    with pytest.raises(ParseError) as exc:
+        parse_pdf(showing(b"abcd ef", pages=5))
+    assert exc.value.code == ErrorCode.TOO_MUCH_TEXT
+    assert read == [1, 2]
+
+
+def test_spaces_the_text_does_not_keep_do_not_count_toward_its_limit(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # A glyph can map to text that ends in spaces, and the assembler strips them from each line.
+    # The stop between pages must not count what the text will not hold.
+    cmap = b"begincmap 1 beginbfchar <41> <%s> endbfchar endcmap" % (b"0061" + b"0020" * 8)
+    content = pdf_stream(b"BT /F1 12 Tf 72 720 Td (A) Tj 0 -40 Td (A) Tj ET")
+    monkeypatch.setattr(pdf_module, "MAX_TEXT_CHARS", 5)
+    assert parse_pdf(mapped_pdf(cmap, content=content)).source_text == "a\na"
+
+
+def test_a_page_is_dropped_once_it_is_read(monkeypatch: pytest.MonkeyPatch) -> None:
+    read: list[Page] = []
+    held: list[bool] = []
+    real = pdf_module._page
+
+    def record(page: Page) -> object:
+        held.append(any(hasattr(p, name) for p in read for name in ("_layout", "_objects")))
+        read.append(page)
+        return real(page)
+
+    monkeypatch.setattr(pdf_module, "_page", record)
+    parse_pdf(showing(b"abcd", pages=3))
+    assert held == [False, False, False]
+
+
+def test_a_stream_run_again_is_priced_by_its_bytes(charged: list[int]) -> None:
+    # File Z17: an array of numbers draws nothing and counts as one operator, however long.
+    content = b"BT /F1 1 Tf [" + b"1 " * 100_000 + b"] TJ ET\n"
+    with pytest.raises(ParseError) as exc:
+        parse_pdf(drawing_pdf(b"/Fm1 Do " * 12, form(content)))
+    assert exc.value.code == ErrorCode.TOO_MUCH_TEXT
+    price = pdf_module._REPLAY_NS * len(content)
+    assert 0 < charged.count(price) <= MAX_PRICED_NANOSECONDS // price + 1
+
+
+def test_a_stream_run_once_is_not_priced_by_its_bytes(charged: list[int]) -> None:
+    content = b"BT /F1 1 Tf [" + b"1 " * 1000 + b"(x)] TJ ET\n"
+    assert parse_pdf(drawing_pdf(content)).source_text == "x"
+    assert pdf_module._REPLAY_NS * len(content) not in charged
+
+
+def test_the_glyph_count_stands_in_for_render_char_of_the_pinned_pdfminer() -> None:
+    # pdfplumber's device calls it through super, and pdfminer makes every LTChar in it. Check
+    # both again before moving the pin.
+    assert pdfminer.__version__ == "20260107"
+    assert PDFLayoutAnalyzer.render_char is pdf_module._render_char
+    assert PDFPageAggregator.render_char is pdf_module._render_char
+    assert "super" in PDFPageAggregatorWithMarkedContent.render_char.__code__.co_names
 
 
 # parse_pdf: errors (A1)

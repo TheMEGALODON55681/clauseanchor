@@ -10,12 +10,15 @@ import zipfile
 import zlib
 
 import pytest
+from docx.oxml.parser import parse_xml
+from lxml import etree
 
 from app.parsing import docx as docx_module
 from app.parsing.assemble import TextAssembler
 from app.parsing.docx import parse_docx
 from app.parsing.errors import (
     MAX_DOCX_PARAGRAPHS,
+    MAX_DOCX_XML_BYTES,
     MAX_TEXT_CHARS,
     ErrorCode,
     ParseError,
@@ -1221,6 +1224,142 @@ def test_an_empty_block_from_the_assembler_stays_a_value_error(
 
 
 # A1: damaged files
+
+
+# 5-B3: all the XML of a package together, and each notes part read once
+
+
+def unpacked_size(data: bytes) -> int:
+    with zipfile.ZipFile(io.BytesIO(data)) as archive:
+        return sum(member.file_size for member in archive.infolist())
+
+
+def adding(data: bytes, members: dict[str, bytes]) -> bytes:
+    """The same package with members added."""
+    buffer = io.BytesIO(data)
+    with zipfile.ZipFile(buffer, "a", zipfile.ZIP_DEFLATED) as archive:
+        for name, content in members.items():
+            archive.writestr(name, content)
+    return buffer.getvalue()
+
+
+def test_the_xml_limit_is_inclusive_and_counts_every_part_together(
+    fixture_bytes: dict[str, bytes], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    data = fixture_bytes["header_footer.docx"]  # every member is XML, no one near the total
+    total = unpacked_size(data)
+    monkeypatch.setattr(docx_module, "MAX_DOCX_XML_BYTES", total)
+    assert parse_docx(data).blocks
+    monkeypatch.setattr(docx_module, "MAX_DOCX_XML_BYTES", total - 1)
+    assert rejects(data) == ErrorCode.TOO_MUCH_TEXT
+
+
+def test_xml_past_the_limit_is_refused_before_the_library_reads_it(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # Tiny runs make no text, and python-docx builds the whole tree before any is counted.
+    monkeypatch.setattr(
+        docx_module, "Document", lambda *args: pytest.fail("the library read the package")
+    )
+    data = build_docx("<w:p>" + "<w:r/>" * (MAX_DOCX_XML_BYTES // 6 + 1) + "</w:p>")
+    assert rejects(data) == ErrorCode.TOO_MUCH_TEXT
+
+
+def test_members_that_are_not_xml_do_not_count_toward_the_xml_limit(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    base = build_docx(paragraph("Body."))
+    data = adding(
+        base,
+        {
+            "word/media/image1.png": b"\x89PNG\r\n\x1a\n" + bytes(10_000),
+            "word/media/image2.jpeg": b"\xff\xd8\xff\xe0" + b"<" * 10_000,
+            "word/media/blank.bin": bytes(10_000),
+            "word/embeddings/object1.bin": b"\xd0\xcf\x11\xe0" + bytes(10_000),
+        },
+    )
+    monkeypatch.setattr(docx_module, "MAX_DOCX_XML_BYTES", unpacked_size(base))
+    assert texts(parse_docx(data)) == ["Body."]
+
+
+def test_xml_is_known_by_its_bytes_and_not_by_its_name(monkeypatch: pytest.MonkeyPatch) -> None:
+    # A part is found by its relationship, whatever its name or content type.
+    base = build_docx(paragraph("Body."))
+    data = adding(base, {"word/media/hidden.png": b"<a>" + b" " * 10_000 + b"</a>"})
+    monkeypatch.setattr(docx_module, "MAX_DOCX_XML_BYTES", unpacked_size(base))
+    assert rejects(data) == ErrorCode.TOO_MUCH_TEXT
+
+
+@pytest.mark.parametrize(
+    "xml",
+    [
+        *(
+            '<?xml version="1.0"?><a/>'.encode(encoding)
+            for encoding in (
+                "utf-8",
+                "utf-8-sig",
+                "utf-16",
+                "utf-16-le",
+                "utf-16-be",
+                "utf-32",
+                "utf-32-le",
+                "utf-32-be",
+            )
+        ),
+        b" \r\n\t<a/>",
+        " \r\n\t<a/>".encode("utf-16"),
+        " \r\n\t<a/>".encode("utf-32"),
+        "<a/>".encode("utf-32-le"),
+        "<a/>".encode("utf-32-be"),
+    ],
+)
+def test_every_form_of_xml_the_parser_reads_counts(xml: bytes) -> None:
+    assert etree.fromstring(xml).tag == "a"
+    assert docx_module._is_xml(xml)
+
+
+@pytest.mark.parametrize(
+    ("head", "is_xml"),
+    [
+        (b" " * 100, True),  # blanks as far as the first read goes
+        (b"\xef\xbb\xbf" + b"\n" * 100, True),
+        (" ".encode("utf-16") * 50, True),
+        (b"", False),
+        (bytes(100), False),
+        (b"\x89PNG\r\n\x1a\n", False),
+        (b"\xff\xd8\xff\xe0", False),
+        (b"PK\x03\x04", False),
+        (b"\x01\x00\x00\x00", False),  # an EMF picture
+    ],
+)
+def test_what_else_counts_as_xml(head: bytes, is_xml: bool) -> None:
+    assert docx_module._is_xml(head) is is_xml
+
+
+def test_the_xml_reader_still_refuses_ebcdic() -> None:
+    # EBCDIC shows no "<", so such a part would not count. It cannot be read either. If a new
+    # lxml reads it, _is_xml has to know it.
+    with pytest.raises(etree.XMLSyntaxError):
+        parse_xml('<?xml version="1.0" encoding="IBM037"?><a/>'.encode("cp037"))
+
+
+@pytest.mark.parametrize("kind", ["footnotes", "endnotes"])
+def test_a_notes_part_that_many_relationships_name_is_read_once(kind: str) -> None:
+    # Each relationship made the part be parsed and walked again: 2,000 of them to one part of
+    # 900 KB ran into the parse kill from a 9 KB file.
+    note = kind.removesuffix("s")
+    content = f'<w:{note} w:id="1">{paragraph("Note.")}</w:{note}>'
+    data = build_docx(paragraph("Body."), [related_part(kind, content)])
+    with zipfile.ZipFile(io.BytesIO(data)) as archive:
+        rels = archive.read("word/_rels/document.xml.rels").decode()
+    entry = rels[rels.index("<Relationship Id=") : rels.index("</Relationships>")]
+    again = "".join(entry.replace('Id="rId1"', f'Id="rId{n}"') for n in (2, 3))
+    package = rezip_with(
+        data,
+        "word/_rels/document.xml.rels",
+        rels.replace("</Relationships>", again + "</Relationships>").encode(),
+    )
+    assert texts(parse_docx(package)) == ["Body.", "Note."]
 
 
 def mutate(data: bytes, rng: random.Random) -> bytes:

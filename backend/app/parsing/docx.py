@@ -23,6 +23,7 @@ from app.parsing.assemble import TextAssembler
 from app.parsing.errors import (
     MAX_ARCHIVE_BYTES,
     MAX_DOCX_PARAGRAPHS,
+    MAX_DOCX_XML_BYTES,
     MAX_TEXT_CHARS,
     ErrorCode,
     ParseError,
@@ -365,6 +366,18 @@ class _Numbering:
 
 _READABLE_METHODS = (zipfile.ZIP_STORED, zipfile.ZIP_DEFLATED)  # the others have no output limit
 _READ_STEP = 64 * 1024  # bytes of a member read per step, so the limit stops a bomb early
+# What may stand before the first "<": byte order marks, the zero bytes of UTF-16 and 32, blanks.
+_XML_LEAD = b"\xef\xbb\xbf\xfe\xff\x00 \t\r\n"
+
+
+def _is_xml(head: bytes) -> bool:
+    """Whether a member could be read as XML, judged by its first bytes. A part is found by its
+    relationship, whatever its name or content type says, so neither is asked (5-B3). So a
+    member that starts like XML counts even if nothing would parse it, an SVG picture too."""
+    body = head.lstrip(_XML_LEAD)
+    if body:
+        return body.startswith(b"<")
+    return bool(head.strip(b"\x00"))  # blanks as far as it goes, since zero bytes alone are not
 
 
 def _unsafe(name: str) -> bool:
@@ -379,7 +392,8 @@ def _unpack(data: bytes) -> io.BytesIO:
     steps against the size limit and returns the same members stored. Only stored and Flate are
     read: zipfile inflates bzip2 and lzma with no output limit, and a Flate member in one call
     up to 1 GiB, before it cuts the result to the size the file declares. The library gets the
-    stored copy, so none of its reads can inflate anything."""
+    stored copy, so none of its reads can inflate anything. The XML members also count against a
+    limit of their own, since the library builds a whole tree of each (5-B3)."""
     packed = io.BytesIO()
     with (
         zipfile.ZipFile(io.BytesIO(data)) as source,
@@ -391,14 +405,20 @@ def _unpack(data: bytes) -> io.BytesIO:
             for member in members
         ):
             raise ParseError(ErrorCode.ARCHIVE_UNSAFE)
-        total = 0
+        total = markup = 0
         for member in members:
             with source.open(member) as reader, stored.open(member.filename, "w") as writer:
-                while chunk := reader.read(_READ_STEP):
+                chunk = reader.read(_READ_STEP)
+                xml = _is_xml(chunk)
+                while chunk:
                     total += len(chunk)
                     if total > MAX_ARCHIVE_BYTES:
                         raise ParseError(ErrorCode.ARCHIVE_TOO_LARGE)
+                    markup += len(chunk) if xml else 0
+                    if markup > MAX_DOCX_XML_BYTES:
+                        raise ParseError(ErrorCode.TOO_MUCH_TEXT)
                     writer.write(chunk)
+                    chunk = reader.read(_READ_STEP)
     return packed
 
 
@@ -628,7 +648,8 @@ class _Walk:
         """A18: footnotes, then endnotes. Both come out as kind `footnote`, and the locator's
         part says which."""
         for reltype, name in ((RT.FOOTNOTES, "footnotes"), (RT.ENDNOTES, "endnotes")):
-            for target in _related(document, reltype):
+            # Each part once, however many relationships name it: reading one parses all of it.
+            for target in dict.fromkeys(_related(document, reltype)):
                 for note in _root(target):
                     if note.tag != _w(name.removesuffix("s")):
                         continue
