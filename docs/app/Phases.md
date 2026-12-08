@@ -821,8 +821,12 @@ Aryan owns the ML track. 5-D builds model v1 as v0 was built: a declared experim
 - [x] **5-D2** Declare the v1 experiment
   `chore(ml): declare the v1 experiment before any training`
   `docs/ml/V1_Experiment.md` and `ml/configs/cuad_v1_experiment.json` fix the two arms, the CPU gate, the selection and ship rules, calibration, deadlines, the new core files and how arm B loads DeBERTa's pickle weights. v1 stays candidate-only. A test fails when a catalogue question changes and has not been counted again. The longer question limit costs about 1 percent more windows, not the 25 percent the brief estimated.
-- [ ] **5-D3** Rebuild the inputs and smoke both arms on the laptop
-- [ ] **5-D4** The Kaggle notebook. Aryan then runs both arms
+- [x] **5-D3** Rebuild the inputs and smoke both arms on the laptop
+  `feat(ml): add the v1 code and run the first CPU gate`
+  The rebuilt inputs match v0's digests, and both arms train, resume, evaluate and export on the laptop. Arm A passed the CPU gate. Arm B failed it at 1.786 against a limit of 1.5, so it is not trained (`docs/ml/BuildLog.md`).
+- [ ] **5-D4** The Kaggle notebook. Aryan then runs arm A
+  `feat(ml): add the Kaggle notebook for arm A`
+  `ml/notebooks/train_v1_kaggle.ipynb` is written and tested on the laptop. The box stays open until the Kaggle run is back (`docs/ml/BuildLog.md`).
 - [ ] **5-D5** Select, calibrate, freeze, test once
 - [ ] **5-D6** Ship, if the declared rule says so
 

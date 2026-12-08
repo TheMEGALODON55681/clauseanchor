@@ -222,3 +222,58 @@ The smoke runs and the gate above came before these fixes. Arm A then ran again 
 - Limitations: nothing was trained beyond 10 updates, so nothing is known about either arm's accuracy. The ML suite did not run on Windows. Arm B can still refuse a text where an accent mark follows only invisible characters. Kaggle's Python version and session behaviour are still unchecked.
 - Left on disk: the smoke checkpoints and bundles stay in the distro, in `/root/ca/ml-5d3` and `/root/ca/ml-5d3-suite`.
 - Exact next action: 5-D4 writes the Kaggle notebook for arm A.
+
+## 2026-12-08: Part 5-D4, the Kaggle notebook for arm A
+
+At `90b7333`, from `.handoff/5-D_model_v1_prompt.md` and `V1_Experiment.md`. New: `ml/notebooks/train_v1_kaggle.ipynb` and `ml/tests/test_v1_notebook.py`. No file under `ml/v1/`, `ml/scripts/` or `ml/clauseanchor_core/` changed, and neither did the declaration. The notebook has not run on Kaggle.
+
+What the notebook does, in cell order:
+
+- Clones the public repository at the commit named in its first code cell, `90b7333`.
+- Builds a Python 3.12 environment, installs torch 2.9.1+cu126 and then `requirements-train.txt`.
+- Rebuilds the frozen splits with v0's scripts, downloads the pinned backbone, checks the declared hashes and builds the `fit` and `dev_select` features. A digest of the feature manifest must equal the laptop's, `23575f24...`.
+- Trains arm A with checkpoints in `/kaggle/working`, scores `dev_select`, exports the bundle, zips it and writes `run_summary.json`.
+
+Choices the brief did not make:
+
+- The brief asks for a stop if Kaggle's Python is not 3.12. Kaggle's published image files, read 8 December 2026, give the notebook kernel Python 3.13 and still ship `python3.12`. A stop on the kernel version would end every run, so the notebook builds its environment on `python3.12` and stops when there is none.
+- Microbatch 8. The effective batch stays 16, as declared.
+- Only `fit` and `dev_select` features are built. `dev_cal` and `dev_policy` belong to 5-D5.
+- The projection comes after 200 updates: the updates left, plus the `dev_select` passes left at 0.6 of a training window's time, the ratio measured on the laptop. Over 10 hours, the notebook stops.
+- At hour 11 the notebook kills whatever it is running. A call into `v1_train` can last hours and the notebook gets no say until it returns. `v1_train` saves every 250 updates or 15 minutes, so the kill loses at most that much.
+- A training failure does not raise, so that the version still completes with its checkpoints. The summary says `failed`.
+- `CA_` environment variables move the folders and shorten the run away from Kaggle (`Pipeline.md`). Kaggle sets none of them.
+
+Tests on the laptop (WSL, RTX 3050 6 GB), running the notebook's code cells in order:
+
+| Run | Result |
+|---|---|
+| Clone and install from an empty folder | 840 s; the same packages as the 5-D3 training environment, apart from `pyflakes` |
+| Rebuild and features | Declared-hash tests pass (1 skipped without arm B's files); `fit` 494,745 and `dev_select` 46,217 windows, 3.7 GB |
+| 10 updates over two sessions, full `dev_select` score, export | `finished`; the zip matches its SHA-256, the unzipped bundle loads and analyzes, and the score recomputes from its rows |
+| Continuation guards | A stop with a message for `CONTINUE_RUN` with nothing attached, an attached run without it, another GPU, and one changed byte in a checkpoint |
+| Projection limit set to 0 | `stopped_projection` at step 5 |
+| Deadline in a setup step, then in training | The setup step is killed with a message; training ends as `paused_for_time` with its checkpoints |
+| Training process made to fail | `failed` with the error, and the notebook ends |
+
+The feature digest stop also fired once for real: the first pass ran before the digest was filled in.
+
+GPU memory peaked at 3,298 MiB in a run that only trained and 5,876 MiB in one that went on to score, desktop use included. A checkpoint is 1.49 GB, at most two are kept, and the zip is 500 MB. Ten updates say nothing about speed on Kaggle or about accuracy.
+
+Reviews of the diff:
+
+- The over-engineering pass cut one environment setting and one summary field.
+- A reread found that the last cell raised when the training process was killed, which could have cost the version its checkpoints. Fixed.
+- A second reviewer found that the notebook checked the time only between 1,000-update pieces, so a slowdown could pass 12 hours. Fixed with the hour 11 kill.
+- Its second pass found that the kill covered training alone, and that any process that died after hour 11 was reported as a pause to continue from. Fixed: one deadline covers each process the notebook starts, and a pause needs a kill by that timer and a saved checkpoint. These two fixes had tests and no third review.
+
+| Check | Result |
+|---|---|
+| `test_v1_notebook.py`, Windows | 9 passed |
+| `ruff` 0.15.20 `check` on the new files | Clean |
+| `unittest`, Linux, fresh copy | 626 run, 77 skipped, 0 failures |
+| `pytest`, Linux | 551 passed, 94 skipped |
+
+- Limitations: not checked on Kaggle are `python3.12` in the live image, the menu names, adding a version's own output as input, whether a failed or overlong version keeps its output, the P100 with this torch build, and the speed of either GPU. No full epoch, and so no in-training `dev_select` evaluation, has run through the notebook.
+- Left on disk: the part's own copies in the distro, `/root/ca/ml-5d4` and `/root/ca/ml-5d4-suite`, are deleted.
+- Exact next action: Aryan runs the notebook on Kaggle and puts the three files in `data/processed/cuad/kaggle_v1_a/`. Then 5-D5.

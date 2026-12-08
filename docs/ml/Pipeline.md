@@ -147,4 +147,8 @@ The rules are in `V1_Experiment.md`. Every command starts with `python ml/v1/`, 
 | 8.6 | `v1_smoke.py` | 1.9, 8.1 | 10 updates on a few documents, then `P/smoke_v1_report_a.json` or `_b` |
 | 8.7 | `v1_cpu_gate.py --v0 <dir> --arm A=<dir>:<digest>` | Bundles | The timing against v0. Linux only |
 
+On Kaggle, arm A runs through `ml/notebooks/train_v1_kaggle.ipynb`, whose first cell holds the clicks, the files to download and how to continue in a second session. The notebook runs a pinned commit: section 1, then 8.1, 8.2 for `fit` and `dev_select`, 8.3 to 8.5, and a zip of the bundle. It builds its own environment on Python 3.12 and keeps the checkpoints in `/kaggle/working/`.
+
+To run it away from Kaggle, on Linux with an NVIDIA GPU, execute its code cells in order with these set. `CA_SCRATCH`, `CA_WORKING` and `CA_INPUT` replace the three Kaggle folders, `CA_VENV` names an existing training environment, and `CA_SMOKE_UPDATES=10` stops training at 10 updates and still scores and exports. `CA_HARD_STOP_HOURS` replaces the hour 11 stop and `CA_MAX_PROJECTED_HOURS` the 10-hour projection limit.
+
 The app does not load a v1 bundle yet. 5-D6 adds that.

@@ -6577,3 +6577,36 @@ Left for later parts: 5-D6 needs a backend change that picks the analyzer by bun
 ### Suggested commit
 
 `chore(ml): declare the v1 experiment before any training`
+
+
+## 2026-12-08: Part 5-D4, the Kaggle notebook for arm A
+
+At `90b7333`. The work is in `ml/` and `docs/ml/`; the full record is in `docs/ml/BuildLog.md`. No file under `backend/` or `frontend/` changed.
+
+- `ml/notebooks/train_v1_kaggle.ipynb` takes arm A from a clone to a zipped bundle, and `ml/tests/test_v1_notebook.py` tests its guards. Its cells have run on the laptop. Nothing has run on Kaggle.
+- The 5-D3 box in `Phases.md` was left open when 5-D3 closed. It is ticked now. The 5-D4 box stays open until the Kaggle run is back.
+
+| Check | Result |
+|---|---|
+| `test_v1_notebook.py`, Windows | 9 passed |
+| `ruff` 0.15.20 `check` on the new files | Clean |
+| ML `unittest`, Linux | 626 run, 77 skipped, 0 failures |
+| ML `pytest`, Linux | 551 passed, 94 skipped |
+| Backend `test_catalogue.py`, which reads `Phases.md` | 24 passed |
+
+The rest of the backend suite did not run: no backend file changed.
+
+### Reviews
+
+- ponytail-review: two small cuts, both made.
+- Codex, read-only, on the part diff, two passes. First: the time limit was checked only between training pieces (fixed with a kill at hour 11). Second: that kill covered training alone, and a later crash could be reported as a resumable pause (both fixed, with tests; no third pass).
+
+### Processes
+
+- Servers 0, browsers 0. The distro ran the notebook's cells and the ML suite, then stopped through `wsl --terminate Ubuntu-24.04`. The GPU memory monitors were stopped by their own process ids.
+- `/root/ca/ml-5d4` and `/root/ca/ml-5d4-suite` were created and deleted by this part. Nothing else under `/root/ca` was removed.
+- Git was read-only on this repository. The test copies held a copy of `.git`.
+
+### Suggested commit
+
+`feat(ml): add the Kaggle notebook for arm A`
