@@ -1,223 +1,283 @@
-# Graph Report - .  (2026-11-04)
+# Graph Report - clauseanchor  (2026-12-08)
 
+## Corpus Check
+- 353 files · ~6,812,548 words
+- Verdict: corpus is large enough that graph structure adds value.
 
 ## Summary
-- 4346 nodes · 13124 edges · 190 communities (159 shown, 31 thin omitted)
-- Extraction: 86% EXTRACTED · 14% INFERRED · 0% AMBIGUOUS · INFERRED: 1893 edges (avg confidence: 0.79)
+- 5789 nodes · 17211 edges · 244 communities (212 shown, 32 thin omitted)
+- Extraction: 94% EXTRACTED · 6% INFERRED · 0% AMBIGUOUS · INFERRED: 1085 edges (avg confidence: 0.74)
 - Token cost: 0 input · 0 output
 
+## Graph Freshness
+- Built from commit: `035705ca`
+- Run `git rev-parse HEAD` and compare to check if the graph is stale.
+- Run `graphify update .` after code changes (no API cost).
+
 ## Community Hubs (Navigation)
-- Document Parsing
-- Document Parsing
-- API Layer
-- UI Components
-- Document Parsing
-- Document Parsing
-- API Layer
-- Frontend Pages
-- API Layer
-- Test Coverage
-- Document Parsing
-- API Layer
-- API Layer
-- API Layer
-- Backend Services
-- API Layer
-- Test Coverage
-- Document Parsing
-- Test Coverage
-- API Layer
-- Document Parsing
-- Document Parsing
-- Test Coverage
-- ML Scripts
-- Test Coverage
-- Data Storage
-- Test Coverage
-- Test Coverage
-- Test Coverage
-- Document Parsing
-- Test Coverage
-- Test Coverage
-- CUAD Evaluation
-- Document Parsing
-- Test Coverage
-- Test Coverage
-- Document Parsing
-- Frontend Pages
-- API Layer
-- Test Coverage
-- API Layer
-- Test Coverage
-- CUAD Evaluation
-- Test Coverage
-- Test Coverage
-- Backend Services
-- Data Storage
-- Test Coverage
-- CUAD Evaluation
-- Data Storage
-- API Layer
-- Document Parsing
-- Document Parsing
-- Test Coverage
-- Test Coverage
-- Test Coverage
-- Data Storage
-- Frontend Application
-- Document Parsing
-- API Layer
-- Test Coverage
-- Parser Contract
-- Test Fixtures
-- Model Calibration
-- Test Coverage
-- Test Coverage
-- Analysis Pipeline
-- Test Fixtures
-- Document Parsing
-- Analysis Pipeline
-- Backend Services
-- UI Components
-- CUAD Evaluation
-- Test Coverage
-- Test Coverage
-- UI Components
-- Candidate Analyzer
-- Test Coverage
-- API Layer
-- CUAD Evaluation
-- API Layer
-- CUAD Evaluation
-- Model Calibration
-- Test Coverage
-- Test Coverage
-- Test Coverage
-- Document Parsing
-- Document Parsing
-- Backend Services
-- UI Components
-- Analysis Pipeline
-- CUAD Evaluation
-- Test Coverage
-- CUAD Evaluation
-- Test Coverage
-- Test Coverage
-- API Layer
-- Document Parsing
-- Document Start Flow
-- CUAD Evaluation
-- API Layer
-- Backend Services
-- Test Coverage
-- Document Start Flow
-- Test Coverage
-- API Layer
-- API Layer
-- API Layer
-- Test Coverage
-- Test Coverage
-- Test Coverage
-- API Layer
-- API Layer
-- Parser Contract
-- ML Scripts
-- Test Coverage
-- Test Coverage
-- Test Coverage
-- Test Coverage
-- Backend Services
-- Parser Contract
-- Parser Contract
-- Parser Contract
-- Test Coverage
-- Backend Services
-- Test Fixtures
-- Test Fixtures
-- Test Coverage
-- Test Coverage
-- CUAD Evaluation
-- Parser Contract
-- Document Start Flow
-- Frontend Application
-- Test Fixtures
-- Test Fixtures
-- Test Coverage
-- Parser Contract
-- API Layer
-- Test Coverage
-- CUAD Evaluation
-- Analysis Pipeline
-- Test Coverage
-- Data Storage
-- Test Coverage
-- Test Coverage
-- Test Coverage
-- Test Coverage
-- API Layer
-- API Layer
-- UI Components
-- CUAD Evaluation
-- Analysis Pipeline
-- Test Coverage
-- Data Storage
-- Test Coverage
-- Test Coverage
-- API Layer
-- Candidate Analyzer
-- Frontend Application
-- Test Fixtures
-- Architecture
-- Test Coverage
-- Candidate Analyzer
-- Machine Learning
-- Test Fixtures
-- Machine Learning
-- UI Components
-- Frontend Pages
-- Test Fixtures
-- Test Fixtures
-- Test Fixtures
-- Test Fixtures
-- Test Fixtures
-- Parser Contract
-- UI Components
-- Test Fixtures
-- Test Fixtures
-- Backend Runtime
-- Backend Runtime
-- Backend Runtime
-- Test Coverage
-- Test Coverage
-- Test Coverage
-- Test Coverage
+- build.py
+- parse_document
+- types.ts
+- icons.tsx
+- test_documents_api.py
+- test_byte_flipped_files_give_a_parse_or_a_parse_error_and_leak_nothing
+- test_structure.py
+- Gallery.tsx
+- Start.tsx
+- ArchiveTests
+- Store
+- session.tsx
+- Accuracy.tsx
+- test_analyses_api.py
+- clauseanchor_core/__init__.py
+- synthetic.py
+- prepare_cuad_baseline.py
+- test_analysis_jobs.py
+- atomic_json
+- SelectorTests
+- ParseError
+- pdf.py
+- test_parties.py
+- devDependencies
+- DecoderTests
+- FakeClock
+- check_cuad_families.py
+- FitWindowDataset
+- propose_cuad_splits.py
+- ParsedDocument
+- test_pdf.py
+- run_cuad_baseline.py
+- require
+- test_bombs.py
+- Landing.tsx
+- Reader.tsx
+- parsed_document
+- null
+- FeatureTokenizer
+- require
+- build_docx
+- canonical_sha256
+- Build Log
+- CandidateAnalyzerTests
+- CurveTests
+- CappedProcess
+- test_parse_jobs.py
+- SavedReviewTests
+- review_cuad_errors.py
+- train_cuad.py
+- routes.py
+- TextAssembler
+- ErrorCode
+- parse_title
+- ReportTests
+- ReviewPolicyTests
+- test_store_analysis.py
+- compilerOptions
+- test_docx.py
+- test_openapi_export.py
+- RunnerTests
+- properties
+- properties
+- properties
+- InputAndRunnerTests
+- ModelLoadingTests
+- properties
+- properties
+- ScopeFixtureTests
+- .from_env
+- Settings
+- test_smoke_script.py
+- test_each_library_error_type_maps_to_malformed_file
+- CuadFeatureTargetTests
+- PolicyTests
+- ManualReviewList.tsx
+- properties
+- backend/tests/test_contract.py
+- test_candidate_analyzer.py
+- v1_features.py
+- FakeCore
+- Annotation Catalogue
+- required
+- sample_epoch
+- PipelineTests
+- CuadPreparationTests
+- test_frontend.py
+- fixtures.ts
+- test_pdf_markers.py
+- HeroDemo.tsx
+- check_candidate_release.py
+- test_api.py
+- GateTests
+- validate_cuad_decoder.py
+- MethodTests
+- 2026-12-02: Part 5-B2, a work budget for interpretation
+- require_session
+- test_store_jobs.py
+- properties
+- 2026-11-30: Phase 5-A review
+- 2026-12-07: Part 5-B3, stop text extraction at the cap
+- Backend
+- 2026-12-01: Part 5-B1, one decode budget for every stream pdfminer decodes
+- required
+- Model v1: the declared experiment
+- ActualAppTests
+- create_app
+- test_errors.py
+- API
+- 2026-11-30: Part 5-A5, keep the probes as tests
+- Backend Phases
+- Body
+- Block
+- required
+- ValueError
+- README claims
+- v1_assets.py
+- RunnerTests
+- SavedRunTests
+- 3. Foundations
+- enum
+- StructureNode
+- enum
+- 2026-11-10: Part 4-B.1, a portfolio README with live screenshots
+- CUAD Cross-Split Text Review
+- $defs
+- $ref
+- Deploy: going live on Azure
+- System audit: scale, security, cost and failure
+- CUAD Family Policy
+- items
+- required
+- tokens.test.ts
+- required
+- files
+- candidate
+- $defs
+- Category Catalogue 1.0.0
+- copy.test.ts
+- disjoint_full Decoder Variant
+- required
+- structure.test.ts
+- 3. Endpoints
+- 2026-11-29: Part 5-A2, on Linux a memory-cap kill is reported as a malformed file
+- SavedExperimentTests
+- 2026-11-25: Part 4-B.5, the README rebuild: a live session, refusals and numbers
+- _text
+- candidate
+- test_document_read.py
+- 2026-11-03: Part 2-R, step 1, the phase review (findings only)
+- 2026-11-11: Part 4-B.2, system audit against scale, security, cost and failure
+- Stub Analysis Result
+- Main Entry Point
+- RecoveryRunnerTests
+- CheckpointReviewTests
+- build_docx
+- 2026-11-27: Part 5-A1, an archive zipfile cannot open gives a 500
+- Incomplete processing takes precedence
+- ClauseAnchor Favicon
+- Position, union, hierarchy and gap edge cases
+- Canonical Parser
+- 2026-11-30: Part 5-A3, the ML suite does not run on a fresh clone
+- disjoint_candidates
+- clauseanchor_core Public API
+- Proposed categories are not validated support
+- Baseline Evaluation Stack
+- DropdownMenu.test.ts
+- Reader.test.ts
+- Supported clause beside outside-catalogue material
+- No accepted findings is not an all-clear
+- Partial highlights preserve the whole paragraph
+- Full highlighting still does not mean full assessment
+- Two distant passages stay reachable
+- 2026-11-30: Part 5-A4, a CI test job
+- 2026-12-07: Parts 5-B4 and 5-B5, and the Phase 5-B review
+- Parser Semantic Versioning
+- Layout Components
+- Scope Development Fixture Artifact
+- Scope Fixture Manifest
+- clauseanchor-backend
+- clauseanchor-core
+- Vite Client Types
+- build_all
+- build_zip
+- _scanned
+- unmapped_pdf
+- Frontend Design Direction
+- 17. Amendments
+- 2. Security blind-spot audit
+- ML pipeline: raw CUAD to an exported bundle
+- 2026-11-03: Part 2-R, step 2, commit 3 of 8 (R4, parser 1.4.0)
+- 2026-11-04: Part 2-R, step 2, commit 7 of 8 (R11 and R26)
+- 2026-11-06: Part 4-C1, switch the frontend to the HTTP adapter
+- 2026-11-09: Part 4-B, the deployment image and its CI workflow
+- 2026-11-10: Part 4-B close, record the live deployment
+- 2026-11-24: Part 4-B.3 close, the redeploy record and the live README shots
+- 2026-11-24: Part 4-B.3, the UI pass: page structure, truth in the copy and state motion
+- 2026-11-24: Part 4-B.4, the Processing incomplete band says what was left out
+- 6. Page compositions
+- Spec amendments (Phase 1)
+- Backend Rules
+- candidate
+- 2026-11-04: Part 2-R, step 2, commit 6 of 8 (R8 and R9)
+- 2026-11-04: Part 2-R, step 2, commit 8 of 8 (R13, R21 and R22; Phase 2 closes)
+- 2026-11-06: Part 4-C1 follow-up, the last two public over-promises
+- 2026-11-06: Part 4-C1, live-run results and fixes
+- 2026-12-07: 5-B close: parser 2.0.0 and the peak ceiling
+- 5. Layout system and tokens
+- 1. Data model stress test
+- ML build log
+- test_v1_experiment.py
+- 2026-11-03: Part 2-R, step 2, commit 2 of 8 (R3)
+- 2026-11-04: Part 2-R, step 2, commit 4 of 8 (R7 and R24)
+- 2026-11-04: Part 2-R, step 2, commit 5 of 8 (R10)
+- 4. Cost explosion simulation
+- 5. Failure mode simulation
+- LoopingDoc
+- 2026-11-03: Part 2-R, step 2, commit 1 of 8 (R1 and R2)
+- 2. Audit of the baseline
+- DocumentTests
+- 10. Analyses
+- 2026-12-08: Part 5-D2, model v1 declared
+- 2026-11-06: Part 4-C1, decisions on the ten calls, India switch text, live run started
+- 3. Principles
+- 7. Motion
+- 8. Copy plan
+- available.test.ts
+- test_number_formats
+- 2026-11-09: Commit c26236b, keep the model weights in the image context (recorded 2026-11-10)
+- 2026-12-07: Part 5-D1, the ML track mapped ahead of model v1
+- 11. Dependency requests
+- 1. Constraints and quality bars
+- 4. Information architecture
+- sample_refusal
+- session.test.ts
+- useStartFlow.test.ts
 
 ## God Nodes (most connected - your core abstractions)
-1. `Structure` - 93 edges
-2. `ParsedDocument` - 70 edges
-3. `parse_pdf` - 67 edges
-4. `Application Store` - 54 edges
-5. `parse_docx` - 51 edges
-6. `ParseError` - 50 edges
-7. `build_docx()` - 50 edges
-8. `Labels` - 48 edges
-9. `parse_document()` - 47 edges
-10. `Atomic Json` - 47 edges
+1. `require()` - 197 edges
+2. `parse_pdf()` - 106 edges
+3. `ParsedDocument` - 101 edges
+4. `structure()` - 93 edges
+5. `Build Log` - 85 edges
+6. `canonical_sha256()` - 83 edges
+7. `require()` - 72 edges
+8. `read_json()` - 68 edges
+9. `build_docx()` - 67 edges
+10. `atomic_json()` - 65 edges
 
 ## Surprising Connections (you probably didn't know these)
 - `Candidate Prototype v0` --semantically_similar_to--> `client`  [INFERRED] [semantically similar]
   docs/ml/ReleaseHandoff.md → frontend/src/api/client.ts
 - `Python 3.12 Runtime` --conceptually_related_to--> `Settings`  [INFERRED]
   README.md → backend/app/config.py
-- `Memory-Only Sessions and Documents` --conceptually_related_to--> `create_app`  [INFERRED]
+- `Memory-Only Sessions and Documents` --conceptually_related_to--> `create_app()`  [INFERRED]
   README.md → backend/app/main.py
-- `Real Analyzer Mode` --conceptually_related_to--> `create_app`  [INFERRED]
+- `Real Analyzer Mode` --conceptually_related_to--> `create_app()`  [INFERRED]
   README.md → backend/app/main.py
 - `PDF and DOCX Parsing Pipeline` --conceptually_related_to--> `parse_document`  [INFERRED]
   README.md → backend/app/parsing/__init__.py
 
 ## Import Cycles
-- 1-file cycle: `backend/app/parsing/docx.py -> backend/app/parsing/docx.py`
+- None detected.
 
 ## Hyperedges (group relationships)
 - **Document Parsing Flow** — backend_app_api_routes_upload_document, backend_app_parse_worker_run, parsing_parse_document, backend_app_parsing_model_parseddocument, backend_app_parsing_structure_build_structure [EXTRACTED 1.00]
@@ -262,647 +322,851 @@
 - **CUAD Evaluation and Release Pipeline** — ml_tests_test_cuad_inference_module, ml_tests_test_cuad_evaluation_module, ml_tests_test_cuad_score_diagnostic_module, ml_tests_test_cuad_final_evaluation_module, ml_tests_test_cuad_freeze_module, ml_tests_test_cuad_smoke_module [INFERRED 0.85]
 - **ClauseAnchor Favicon Symbol System** — frontend_public_favicon_clauseanchor_favicon, frontend_public_favicon_document_brackets, frontend_public_favicon_balance_scale [EXTRACTED 1.00]
 
-## Communities (190 total, 31 thin omitted)
+## Communities (244 total, 32 thin omitted)
 
-### Community 0 - "Document Parsing"
-Cohesion: 0.06
-Nodes (215): parse_docx, abstract_num(), _after_h(), _all_blank(), _alternate_content(), _anchor(), _archive_too_large(), _blank_page() (+207 more)
-
-### Community 1 - "Document Parsing"
+### Community 0 - "build.py"
 Cohesion: 0.05
-Nodes (102): parse_document(), Parses one PDF or DOCX held in memory. Raises ParseError with a fixed code when, from_json, _name_span(), _object(), Any, The JSON form of a ParsedDocument and its JSON Schema (docs/app/ParserContract.m, The document as plain data that json.dumps accepts. Without `text` the document (+94 more)
+Nodes (85): _all_blank(), _alternate_content(), _anchor(), _archive_too_large(), ascii85_pdf(), _blank_page(), _body_in_margin(), _bomb() (+77 more)
 
-### Community 2 - "API Layer"
-Cohesion: 0.04
-Nodes (75): Candidate-Only Release Policy, Candidate Prototype v0, Clean-Split RoBERTa QA, Positive-Margin Disjoint Full Decoder, Uncalibrated Acceptance Policy, Scope Fixture Build Log, Fixture Envelope 1.0, Incomplete Job Inventory Policy (+67 more)
-
-### Community 3 - "UI Components"
-Cohesion: 0.04
-Nodes (73): ButtonIcon, ButtonProps, ButtonSize, ButtonState, ButtonVariant, SIZES, DEFAULT_ITEMS, DropdownMenuProps (+65 more)
-
-### Community 4 - "Document Parsing"
-Cohesion: 0.19
-Nodes (90): catalogue_file(), _clean_env(), client(), fixture_bytes(), fixtures(), hanging(), make_client(), MonkeyPatch (+82 more)
-
-### Community 5 - "Document Parsing"
-Cohesion: 0.27
-Nodes (86): parse_pdf, list_pdf(), One page of lines at one left edge and one pitch. Nothing in the geometry separa, A85, Flate stream, Kinds, Make zip, Assert only the blocks differ (+78 more)
-
-### Community 6 - "API Layer"
-Cohesion: 0.07
-Nodes (86): B, Labels, Outline, Parent labels, ParseWarning, StructureNode, A block with a kind and a locator, for tests that need more than plain text., Structure (+78 more)
-
-### Community 7 - "Frontend Pages"
-Cohesion: 0.05
-Nodes (49): AppHeader, DEFAULT_LINKS, HeaderVariant, NavLink, Anchor Logomark, Brand Mark, Favicon(), Horizontal Lockup (+41 more)
-
-### Community 8 - "API Layer"
+### Community 1 - "parse_document"
 Cohesion: 0.08
-Nodes (53): locate, DocNode, PartyChoice, ROLES, buildOffsetIndex, OffsetIndex, sliceCp, toCodePoint (+45 more)
+Nodes (56): main(), peak_bytes(), The parse child: `python -m app.parse_worker`. It reads one file from stdin,…, VmPeak: the most address space this process has held, the quantity RLIMIT_AS…, run(), parse_document(), Parses one PDF or DOCX held in memory. Raises ParseError with a fixed code when…, from_json() (+48 more)
 
-### Community 9 - "Test Coverage"
-Cohesion: 0.06
-Nodes (31): cached_check, check_bundle, exercise, Verify the portable release in an isolated subprocess and run a CPU smoke.  This, Behavior checks shared by the real CPU run and explicit test doubles., run, smoke_source, Build (+23 more)
-
-### Community 10 - "Document Parsing"
-Cohesion: 0.06
-Nodes (33): ParsedDocument, AnalysisActiveError, Analysis Record, Session Token Digest, DocumentLimitError, Document Record, Exception, Sessions, documents and jobs: metadata in SQLite, content in RAM (D4, D5).  SQLi (+25 more)
-
-### Community 11 - "API Layer"
-Cohesion: 0.06
-Nodes (40): mockSettings, App, LINKS, Root, RootError, Lazy Route Loading, Lazy Page Loader, Root Route (+32 more)
-
-### Community 12 - "API Layer"
-Cohesion: 0.07
-Nodes (41): CATALOGUE, CatalogueEntry, CATEGORY_BY_ID, G, GROUP_ORDER, rows, Support, EvaluationRow (+33 more)
-
-### Community 13 - "API Layer"
-Cohesion: 0.19
-Nodes (51): analysis(), assert_error(), bearer(), body(), cancel(), job(), keys(), new_document() (+43 more)
-
-### Community 14 - "Backend Services"
-Cohesion: 0.10
-Nodes (42): Analyzer Factory, Collection, The one analyzer of this process. It never falls back from real to the stub: a r, Sample mode runs the stub, which takes only its own fixture text and its own cat, Sample Mode Validation, test_stub_mode_builds_the_stub_from_the_core_fixture(), CandidateOnlyAnalyzer, context_from_parsed_document() (+34 more)
-
-### Community 15 - "API Layer"
-Cohesion: 0.09
-Nodes (44): Review Category Catalogue, CatalogueError, Review Category, Catalogue Loader, Exception, Path, The review scope: the fixed notice and the category catalogue.  The catalogue, `reason` is `missing` (no readable file) or `invalid` (the file breaks the shape (+36 more)
-
-### Community 16 - "Test Coverage"
-Cohesion: 0.09
-Nodes (31): Export, Export selected local training weights; no training or dataset inference.  Run f, Acquire, Check Archive, Copy Checked, Main, Prepare, Publish (+23 more)
-
-### Community 17 - "Document Parsing"
-Cohesion: 0.16
-Nodes (40): StructureNode, Job Record, Polls until `check()` is truthy and returns its value. A real child process fini, Polling Test Helper, corrupt(), make_rig(), AnalysisResult, LogCaptureFixture (+32 more)
-
-### Community 18 - "Test Coverage"
-Cohesion: 0.11
-Nodes (27): Directory, Aggregate, Atomic Json, Bind Run, Cache Tokenizer, Finish, Inference Inputs, Inference Engine (+19 more)
-
-### Community 19 - "API Layer"
-Cohesion: 0.08
-Nodes (8): candidate(), GateTests, pair(), point(), One selector, fixed exit gate, complete whole-tie curves and immutable runs., SavedExperimentTests, SelectorTests, summaries()
-
-### Community 20 - "Document Parsing"
-Cohesion: 0.10
-Nodes (31): _format(), _Level, _levels(), _number(), _Numbering, Exception, A list paragraph whose number cannot be computed. It never leaves this module an, The w:val of a named child, or None when the child or the attribute is absent. (+23 more)
-
-### Community 21 - "Document Parsing"
-Cohesion: 0.09
-Nodes (40): _blocks(), _Box, _check_budget(), _content_streams(), _decoded_length(), _group(), _gutters(), _has_annotation_text() (+32 more)
-
-### Community 22 - "Test Coverage"
-Cohesion: 0.12
-Nodes (40): Doc with parties, Names, Parse, StructureNode, Party nodes and `name_span` (ParserContract.md section 8, parser 1.3.0).  Ever, Test a between line and an and line make two parties that end at the list boundary, Test a between line without a party after it gives nothing, Test a by and between sentence splits at the top level and (+32 more)
-
-### Community 23 - "ML Scripts"
+### Community 2 - "types.ts"
 Cohesion: 0.05
-Nodes (38): dependencies, react, react-dom, react-router, devDependencies, oxfmt, tailwindcss, @tailwindcss/vite (+30 more)
+Nodes (53): RFC-5987, Scope Fixture Build Log, Fixture Envelope 1.0, Incomplete Job Inventory Policy, Scope Fixture Handoff, Unicode Source Span Rules, ApiClient, available (+45 more)
 
-### Community 24 - "Test Coverage"
-Cohesion: 0.10
-Nodes (17): Aggregate, Deduplicate, Evaluate, Match Counts, All-window dev_select decoding and anchored-span checkpoint selection.  Caller v, Probe: first fixed question, all its windows, never selection eligible., Exact-range dedup then score-ordered interval NMS; never concatenate., Summarize (+9 more)
+### Community 3 - "icons.tsx"
+Cohesion: 0.04
+Nodes (68): LINKS, AppFooter(), DEFAULT_LINKS, HeaderVariant, NavLink, Button(), ButtonIcon, ButtonProps (+60 more)
 
-### Community 25 - "Data Storage"
-Cohesion: 0.46
-Nodes (34): clock(), Test Clock, The injected clock (one callable). Tests move time with `advance`, so nothing sl, Add doc, Column, Dump, Path, Ram ids (+26 more)
-
-### Community 26 - "Test Coverage"
-Cohesion: 0.10
-Nodes (29): canonical_bytes, canonical_sha256, components, family_id, main, member_record, Validate reviewed CUAD families without creating splits or changing data.  Run f, Validate the frozen v1 scope, also used to reproduce the title screen. (+21 more)
-
-### Community 27 - "Test Coverage"
-Cohesion: 0.11
-Nodes (21): Collate Windows, Initialize Qa Model, Make Optimizer, Optimizer Update, Fit-only CUAD loading, joint marginal loss and clean QA initialization.  Used by, Caller verifies pinned asset hashes first; require every encoder tensor., Finish one real update, retrying AMP overflow on the SAME effective batch., Reconstruct saved evidence and all three epoch lists; never write data. (+13 more)
-
-### Community 28 - "Test Coverage"
+### Community 4 - "test_documents_api.py"
 Cohesion: 0.15
-Nodes (19): Assign Families, Family Inventory, Integer Targets, Main, Propose, Propose Cuad Splits, Propose deterministic, family-isolated CUAD splits for review before freezing., One deterministic greedy run with exact source-document capacities. (+11 more)
+Nodes (104): catalogue_file(), _clean_env(), client(), clock(), fake_core(), fixture_bytes(), fixtures(), hanging() (+96 more)
 
-### Community 29 - "Document Parsing"
-Cohesion: 0.12
-Nodes (23): Block, ParseWarning, Clause Structure Builder, _is_caps_heading(), _is_contents(), _Label, _Node, _outer_tables() (+15 more)
+### Community 5 - "test_byte_flipped_files_give_a_parse_or_a_parse_error_and_leak_nothing"
+Cohesion: 0.88
+Nodes (44): kinds(), LogCaptureFixture, test_a_blank_page_adds_no_block_and_keeps_the_page_numbers(), test_a_body_line_in_the_margin_is_its_own_text_block(), test_a_file_of_blank_pages_has_no_text(), test_a_file_of_more_than_100_pages_is_rejected_before_any_text_is_read(), test_a_file_whose_every_page_is_scanned_is_rejected(), test_a_first_line_indent_does_not_cut_a_paragraph_after_its_first_line() (+36 more)
 
-### Community 30 - "Test Coverage"
+### Community 6 - "test_structure.py"
+Cohesion: 0.07
+Nodes (109): b(), labels(), outline(), parent_labels(), parametrize, ParseWarning, StructureNode, A block with a kind and a locator, for tests that need more than plain text. (+101 more)
+
+### Community 7 - "Gallery.tsx"
+Cohesion: 0.04
+Nodes (71): AppHeader(), AnchorLogomark(), Brand Mark, Favicon(), HorizontalLockup(), MarkProps, Wordmark(), CategoryGroupHeader() (+63 more)
+
+### Community 8 - "Start.tsx"
+Cohesion: 0.07
+Nodes (52): errorInfo(), useSession(), ErrorCard(), PartyBindingState, PartyChoice, OffsetIndex, BLANK_PARTY, Blocker (+44 more)
+
+### Community 9 - "ArchiveTests"
+Cohesion: 0.09
+Nodes (8): ArchiveTests, BehaviorHarnessTests, BuildTests, Explicit harness double, never a model-quality or non-fixture inference test., SimulatedAnalyzer, small_tree(), Test Candidate Release, zip_tree()
+
+### Community 10 - "Store"
+Cohesion: 0.06
+Nodes (29): AnalysisRecord, _digest(), DocumentRecord, JobRecord, AnalysisResult, Sessions, documents and jobs: metadata in SQLite, content in RAM (D4, D5).…, What RAM holds for one document. The file name lives here and never in SQLite., Returns the token, which exists nowhere else, and the session. (+21 more)
+
+### Community 11 - "session.tsx"
 Cohesion: 0.10
-Nodes (8): text_digest(), validate_result(), validate_span(), result_json_schema(), Main, Regenerate self-authored fixture data and the wire schema., Contract Tests, Test Contract
+Nodes (21): Candidate-Only Release Policy, Candidate Prototype v0, Clean-Split RoBERTa QA, Positive-Margin Disjoint Full Decoder, Uncalibrated Acceptance Policy, client, Role, App() (+13 more)
 
-### Community 31 - "Test Coverage"
+### Community 12 - "Accuracy.tsx"
+Cohesion: 0.09
+Nodes (30): CATALOGUE, CatalogueEntry, CATEGORY_BY_ID, G, GROUP_ORDER, rows, file, EvaluationRow (+22 more)
+
+### Community 13 - "test_analyses_api.py"
+Cohesion: 0.17
+Nodes (54): analysis(), assert_error(), bearer(), body(), cancel(), job(), keys(), new_document() (+46 more)
+
+### Community 14 - "clauseanchor_core/__init__.py"
+Cohesion: 0.06
+Nodes (61): CandidateOnlyAnalyzer, context_from_parsed_document(), Candidate-only trained-model adapter. No calibration, acceptance or absence., Duck-typed parser bridge; keeps app imports out of the installable core.…, One offline model instance; serialize calls per instance (tokenizer state).…, _source_view(), CandidateOnlyAnalyzerV1, v1 candidate-only analyzer. As v0, except questions are never cut. _analyze… (+53 more)
+
+### Community 15 - "synthetic.py"
 Cohesion: 0.13
-Nodes (21): Score All, Assert Parity, Count At Threshold, Evaluate, Finite Json, Load Reference, Main, Matches (+13 more)
+Nodes (27): Catalogue, CatalogueError, Category, load_catalogue(), Exception, Path, The review scope: the fixed notice and the category catalogue. The catalogue is…, `reason` is `missing` (no readable file) or `invalid` (the file breaks the… (+19 more)
 
-### Community 32 - "CUAD Evaluation"
+### Community 16 - "prepare_cuad_baseline.py"
 Cohesion: 0.10
-Nodes (32): cached, code_hash, collect, execution, labeled_rows, now_ist, print_report, Frozen extractor -> dev_cal only -> one predeclared calibration assessment.  Def (+24 more)
+Nodes (23): acquire(), check_archive(), copy_checked(), main(), prepare(), publish(), Acquire the authors' CUAD RoBERTa-base checkpoint and reference predictions.…, Check every existing destination before publishing any missing file. (+15 more)
 
-### Community 33 - "Document Parsing"
-Cohesion: 0.11
-Nodes (32): build_structure, ParseWarning, StructureNode, The clause tree of one document, and the warnings its numbering raised. Header,, Assert valid nodes, Fixtures, StructureNode, The node half of the invariant: every node slices back to its text, nodes come i (+24 more)
+### Community 17 - "test_analysis_jobs.py"
+Cohesion: 0.14
+Nodes (44): Polls until `check()` is truthy and returns its value. A real child process…, wait_until(), corrupt(), make_rig(), AnalysisResult, fixture, LogCaptureFixture, MonkeyPatch (+36 more)
 
-### Community 34 - "Test Coverage"
-Cohesion: 0.10
-Nodes (24): AUTHORITY, JudgmentCardProps, JudgmentPassage, JudgmentState, NEUTRAL, Specimen, Authority, AUTHORITY_PHRASE (+16 more)
+### Community 18 - "atomic_json"
+Cohesion: 0.06
+Nodes (31): name, file_spec(), latest(), Transactional local training checkpoints. Caller holds the run lock. A…, restore(), restore_rng(), rng_state(), save() (+23 more)
 
-### Community 35 - "Test Coverage"
-Cohesion: 0.10
-Nodes (27): MarginRuler, MarginRulerProps, Mark, MARK_COLOR, RulerMark, RulerVariant, SpanHighlight, panelTransition (+19 more)
+### Community 19 - "SelectorTests"
+Cohesion: 0.21
+Nodes (3): candidate(), pair(), SelectorTests
 
-### Community 36 - "Document Parsing"
+### Community 20 - "ParseError"
+Cohesion: 0.08
+Nodes (44): _Cell, _children(), _Item, _Level, _levels(), _List, _number(), _Numbering (+36 more)
+
+### Community 21 - "pdf.py"
+Cohesion: 0.02
+Nodes (124): WarningCode, _blocks(), _bounded_password_hash(), _Box, _charge(), _charge_walk(), _check_budget(), _content_streams() (+116 more)
+
+### Community 22 - "test_parties.py"
+Cohesion: 0.07
+Nodes (70): build_structure(), ParseWarning, StructureNode, The clause tree of one document, and the warnings its numbering raised. Header,…, assert_valid_nodes(), Fixtures, parametrize, StructureNode (+62 more)
+
+### Community 23 - "devDependencies"
+Cohesion: 0.05
+Nodes (39): dependencies, react, react-dom, react-router, devDependencies, oxfmt, tailwindcss, @tailwindcss/vite (+31 more)
+
+### Community 24 - "DecoderTests"
+Cohesion: 0.20
+Nodes (6): CoverageTests, DecoderTests, FixedModel, CUAD Decoder Development Checks, Offset decoding, maximum-overlap matching and complete development coverage., window_fixture()
+
+### Community 25 - "FakeClock"
+Cohesion: 0.17
+Nodes (71): FakeClock, Path, Path, size and modification time of every file under root, tool folders left…, The injected clock (one callable). Tests move time with `advance`, so nothing…, snapshot(), assert_invalid(), bearer(), open_session() (+63 more)
+
+### Community 26 - "check_cuad_families.py"
 Cohesion: 0.12
-Nodes (28): Coverage, Analysis Result Validation, Resolved Decision Count, Processing Completeness Check, AnalysisResult, The boundary with Tanishq's core (`clauseanchor_core`): the analyzer factory, th, What a result must pass before the store takes it. Raises ValueError, and the ca, API.md section 10. True only when the parse left nothing out and every requested (+20 more)
+Nodes (27): canonical_bytes(), components(), family_id(), fields(), main(), member_record(), Validate reviewed CUAD families without creating splits or changing data. Run…, Validate the frozen v1 scope, also used to reproduce the title screen. (+19 more)
 
-### Community 37 - "Frontend Pages"
+### Community 27 - "FitWindowDataset"
+Cohesion: 0.06
+Nodes (27): Dataset, collate_windows(), FitWindowDataset, initialize_qa_model(), joint_marginal_loss(), make_optimizer(), optimizer_update(), Mean -log sum P(start)*P(end) over UNIQUE annotated pairs per window. FP32 log-… (+19 more)
+
+### Community 28 - "propose_cuad_splits.py"
+Cohesion: 0.15
+Nodes (19): assign_families(), family_inventory(), integer_targets(), main(), propose(), Propose Cuad Splits, Propose deterministic, family-isolated CUAD splits for review before freezing.…, One deterministic greedy run with exact source-document capacities. (+11 more)
+
+### Community 29 - "ParsedDocument"
+Cohesion: 0.06
+Nodes (55): Collection, ParseWarning, Block, Coverage, NameSpan, ParsedDocument, ParseWarning, StructureNode (+47 more)
+
+### Community 30 - "test_pdf.py"
+Cohesion: 0.03
+Nodes (140): _decoded_length(), parse_pdf(), The length of a stream after Flate, read in chunks and abandoned once it passes…, real(), keyed_font(), A form of one operator with these resources, drawn 1,000 times., A Type 0 font given directly in a form, so each of 2,000 draws copies its…, redrawn() (+132 more)
+
+### Community 31 - "run_cuad_baseline.py"
+Cohesion: 0.06
+Nodes (58): assert_parity(), count_at_threshold(), directory(), evaluate(), finite_json(), load_reference(), main(), matches() (+50 more)
+
+### Community 32 - "require"
+Cohesion: 0.09
+Nodes (60): canonical_sha256(), read_json(), require(), cached(), code_hash(), collect(), execution(), labeled_rows() (+52 more)
+
+### Community 33 - "test_bombs.py"
+Cohesion: 0.04
+Nodes (77): after_a_few_runaway_reads(), at_the_content_budget(), at_the_decode_budget(), at_the_price_limit(), before_any_content_ran(), before_any_member_was_read(), by_the_xml_reader(), chained_sections() (+69 more)
+
+### Community 34 - "Landing.tsx"
+Cohesion: 0.06
+Nodes (42): Root(), RootError(), Lazy Route Loading, page(), Root Route, router, routes, DemoNotice() (+34 more)
+
+### Community 35 - "Reader.tsx"
+Cohesion: 0.05
+Nodes (61): DropdownMenu Focus Ring Test, INDIA_IDS, ConfirmDialog(), DropdownMenu(), MenuItem, Shared Focus-Ring Accessibility, PersonWithDocIcon(), AUTHORITY (+53 more)
+
+### Community 36 - "parsed_document"
+Cohesion: 0.16
+Nodes (25): decisions_resolved(), processing_complete(), AnalysisResult, The boundary with Tanishq's core (`clauseanchor_core`): the analyzer factory,…, API.md section 10. True only when the parse left nothing out and every…, API.md section 10. An accepted decision is `found` or `absent`. An abstention…, parsed_document(), What the candidate-only analyzer returns: review candidates and abstentions,… (+17 more)
+
+### Community 37 - "null"
 Cohesion: 0.08
 Nodes (32): type, type, minimum, type, properties, type, type, additionalProperties (+24 more)
 
-### Community 38 - "API Layer"
+### Community 38 - "FeatureTokenizer"
+Cohesion: 0.05
+Nodes (33): disjoint_candidates(), exact_candidates(), Inference-only copies of frozen producer logic; parity tests pin behavior.…, Preserve original exact-dedup semantics without its overlap suppression., TorchBackend, FeatureTokenizer, NamedTuple, Tokenizers, windows and the QA model for both v1 arms. Training features and… (+25 more)
+
+### Community 39 - "require"
+Cohesion: 0.09
+Nodes (66): audit_categories(), main(), parse_table(), Verify CUAD category names and exact questions against the official table. Run…, save_outputs(), annotation_signature(), answer_counts(), check_test() (+58 more)
+
+### Community 40 - "build_docx"
+Cohesion: 0.09
+Nodes (64): parse_docx(), _after_h(), build_docx(), _docx_files(), end_section(), A part the document relates to: header, footer, footnotes, endnotes, styles or…, A header or footer reference to relationship rId<n>. build_docx numbers the…, An empty paragraph that carries the properties of the section it ends. (+56 more)
+
+### Community 41 - "canonical_sha256"
+Cohesion: 0.08
+Nodes (42): canonical_sha256(), read_json(), Fit-only CUAD loading, joint marginal loss and clean QA initialization. Used by…, Reconstruct saved evidence and all three epoch lists; never write data., verify_training_plan(), build_bundle(), load_frozen_partition(), main() (+34 more)
+
+### Community 42 - "Build Log"
+Cohesion: 0.04
+Nodes (50): 2026-09-30: Pre-phase, Phase 1 spec review, 2026-10-01: Plan revision 1.1 adopted (review scope), 2026-10-02: Part 0-B, docs/app sync, 2026-10-03: Part 1-A, package scaffold and parsed-document model, 2026-10-04: Part FE-0, baseline frontend import, 2026-10-04: Part FE-1, frontend design direction, 2026-10-04: Part FE-2, foundations, 2026-10-05: Part FE-3, landing with the live hero (+42 more)
+
+### Community 43 - "CandidateAnalyzerTests"
+Cohesion: 0.07
+Nodes (14): context_from_parsed_document, _source_view, StructureNode, text_digest, FeatureTokenizer, window_candidates, window_count, CandidateAnalyzerTests (+6 more)
+
+### Community 44 - "CurveTests"
+Cohesion: 0.26
+Nodes (4): candidate(), CurveTests, example(), task()
+
+### Community 45 - "CappedProcess"
 Cohesion: 0.10
-Nodes (17): code_hashes(), file_spec(), Offline, fail-closed verification for the candidate-only inference export., The independently supplied canonical manifest digest is the trust anchor., read_json(), require(), runtime_versions(), verify_bundle() (+9 more)
+Nodes (22): _Accounting, _BasicLimits, CappedProcess, _ExtendedLimits, _IoCounters, A memory cap for one child process. This is the only platform-specific code in…, The most memory the child committed, or None on POSIX. On Linux the child…, Ends the child and everything it started. On Windows the job is ended, because… (+14 more)
 
-### Community 39 - "Test Coverage"
-Cohesion: 0.12
-Nodes (26): audit_categories, main, parse_table, Verify CUAD category names and exact questions against the official table.  Run, save_outputs, build_question_rows, canonical_bytes, check_india_prompts (+18 more)
+### Community 46 - "test_parse_jobs.py"
+Cohesion: 0.19
+Nodes (42): Bounded Worker Pattern, ParseQueue, Marks the job stopped, drops its bytes and kills its child. The caller holds…, Kills the running child and waits for it and for the worker thread., Queues one parse. False when `parse_queue_length` parses are already waiting., The store's `on_drop` hook. It runs under the store's lock. A waiting job loses…, process_alive(), Whether a process with this id is running. A test uses it for the interpreter… (+34 more)
 
-### Community 40 - "API Layer"
-Cohesion: 0.33
-Nodes (30): Assert invalid, Bearer, Open session, Probe, LogCaptureFixture, MakeClient, MonkeyPatch, Path (+22 more)
-
-### Community 41 - "Test Coverage"
-Cohesion: 0.14
-Nodes (14): fields, Build Bundle, Load Frozen Partition, Main, Freeze the reviewed CUAD assignment and materialize four logical partitions.  Ru, Verify against source reconstruction, not just checksums stored beside data., Source-verified input for later feature preparation; no training approval., Construct immutable logical partitions, with independent membership checks. (+6 more)
-
-### Community 42 - "CUAD Evaluation"
-Cohesion: 0.17
-Nodes (27): annotation_signature, answer_counts, check_test, check_training, contexts, inspect_records, main, paired_paragraphs (+19 more)
-
-### Community 43 - "Test Coverage"
-Cohesion: 0.13
-Nodes (5): Candidate Analyzer Tests, Software tests only: tiny random QA weights and explicit test logits.  No select, Clearly a test double; receives real tokenizer encodings, not fixtures., Scripted Logits, Test Candidate Analyzer
-
-### Community 44 - "Test Coverage"
-Cohesion: 0.12
-Nodes (12): CUAD Decoder Error Review, CUAD Evaluation Metrics, CUAD Checkpoint Freeze, CUAD Inference Validation, CUAD Review Policy, candidate(), CurveTests, DocumentTests (+4 more)
-
-### Community 45 - "Backend Services"
-Cohesion: 0.10
-Nodes (20): _Accounting, _BasicLimits, Capped Child Process, _ExtendedLimits, _IoCounters, A memory cap for one child process. This is the only platform-specific code in t, The most memory the child committed, or None where the platform cannot say (POSI, Ends the child and everything it started. On Windows the job is ended, because t (+12 more)
-
-### Community 46 - "Data Storage"
-Cohesion: 0.56
-Nodes (28): Finished, Job, CaptureFixture, LogCaptureFixture, MonkeyPatch, Popen, Session, The parse queue: one worker, one child process per parse, real children througho (+20 more)
-
-### Community 47 - "Test Coverage"
+### Community 47 - "SavedReviewTests"
 Cohesion: 0.11
-Nodes (3): Only mutable pointer; previous file survives any failure before replace., Replace Json, SavedReviewTests
+Nodes (3): Only mutable pointer; previous file survives any failure before replace., replace_json(), SavedReviewTests
 
-### Community 48 - "CUAD Evaluation"
-Cohesion: 0.21
-Nodes (27): Interval Iou, Assignment, Atomic Text, Best Overlap, Build Review, Candidate Evidence, Coordinates, Coverage Label (+19 more)
-
-### Community 49 - "Data Storage"
-Cohesion: 0.13
-Nodes (9): CUAD Feature Engineering, CheckpointTests, components(), evaluation(), make_dataset(), CUAD Trainer Integration, Checkpoint transactions, resumed optimization and trainer state transitions., RunnerIntegrationTests (+1 more)
-
-### Community 50 - "API Layer"
-Cohesion: 0.14
-Nodes (26): health(), Liveness only. It checks no dependency, so a probe cannot fail on a missing cata, Analysis, Capabilities, CategorySpec, CategoryView, ClauseView, DecisionCoverage (+18 more)
-
-### Community 51 - "Document Parsing"
+### Community 48 - "review_cuad_errors.py"
 Cohesion: 0.22
-Nodes (23): Builds source_text and fixes each block's offsets at the moment it is appended., TextAssembler, add(), assert_invariant(), build(), Block, BlockKind, test_block_without_text_is_refused() (+15 more)
+Nodes (26): assignment(), atomic_text(), best_overlap(), build_review(), candidate_evidence(), coordinates(), coverage_label(), eligible() (+18 more)
 
-### Community 52 - "Document Parsing"
-Cohesion: 0.11
-Nodes (21): Block, BlockKind, Collection, ParseWarning, detect_type, pdf_start(), Where `%PDF-` begins, or -1 when it is not within the first 1,024 bytes, where r, Names the file type from its magic bytes. Nothing is extracted from the archive. (+13 more)
+### Community 49 - "train_cuad.py"
+Cohesion: 0.07
+Nodes (28): initial_progress(), learning_rate(), main(), Resumable clean CUAD training; default invocation performs only TWO updates.…, One completed effective batch, including a correctly weighted short tail., Keep the original run identity; bind a specific recovery in a sidecar. This…, record_evaluation(), resolve_execution() (+20 more)
 
-### Community 53 - "Test Coverage"
-Cohesion: 0.16
-Nodes (14): Exhibit Key, Issuer Key, Main, Markdown Report, Parse Title, r"""Screen CUAD source titles for further related-document review candidates.  R, Review Cuad Titles, Screen Titles (+6 more)
+### Community 50 - "routes.py"
+Cohesion: 0.13
+Nodes (31): The bearer check. Every route that needs a session depends on `require_session`., _filename(), health(), _job_view(), datetime, Liveness only. It checks no dependency, so a probe cannot fail on a missing…, The name from `filename*=UTF-8''...` (RFC 5987), cleaned, or `document.pdf` or…, Analysis (+23 more)
 
-### Community 54 - "Test Coverage"
-Cohesion: 0.14
-Nodes (6): candidate(), fixture(), Selector geometry, report/source integrity and read-only checkpoint review., ReportTests, reseal(), SelectorTests
+### Community 51 - "TextAssembler"
+Cohesion: 0.19
+Nodes (26): Block, BlockKind, Builds source_text and fixes each block's offsets at the moment it is appended., TextAssembler, add(), assert_invariant(), build(), Block (+18 more)
 
-### Community 56 - "Data Storage"
-Cohesion: 0.78
-Nodes (24): New doc, New session, The analysis half of the Store: job rows with progress, the result in RAM, one a, Another document of the session may still be parsing, and this one's analysis st, Start, Store, Test a finish after the document is deleted leaves no trace, Test a finish that contradicts itself is refused (+16 more)
+### Community 52 - "ErrorCode"
+Cohesion: 0.10
+Nodes (23): detect_type(), pdf_start(), Where `%PDF-` begins, or -1 when it is not within the first 1,024 bytes, where…, Names the file type from its magic bytes. Nothing is extracted from the archive., Exception, A list paragraph whose number cannot be computed. It never leaves this module…, _Unrendered, ErrorCode (+15 more)
 
-### Community 57 - "Frontend Application"
+### Community 53 - "parse_title"
+Cohesion: 0.17
+Nodes (11): exhibit_key(), issuer_key(), parse_title(), Review Cuad Titles, screen_titles(), title_signals(), CuadTitleTests, fixture() (+3 more)
+
+### Community 54 - "ReportTests"
+Cohesion: 0.28
+Nodes (3): fixture(), ReportTests, reseal()
+
+### Community 56 - "test_store_analysis.py"
+Cohesion: 0.49
+Nodes (31): AnalysisActiveError, Exception, MAX_SESSIONS sessions are alive., The session already has an analysis waiting or running (plan 9.3: one per…, SessionLimitError, new_doc(), new_session(), fixture (+23 more)
+
+### Community 57 - "compilerOptions"
 Cohesion: 0.08
 Nodes (24): compilerOptions, allowImportingTsExtensions, baseUrl, isolatedModules, jsx, lib, module, moduleResolution (+16 more)
 
-### Community 58 - "Document Parsing"
-Cohesion: 0.13
-Nodes (23): NameSpan, add_parties, _after_marker(), _is_role(), _lead_end(), _name_span(), _open_at(), _phrase_end() (+15 more)
+### Community 58 - "test_docx.py"
+Cohesion: 0.16
+Nodes (42): _is_xml(), Whether a member could be read as XML, judged by its first bytes. A part is…, abstract_num(), _empty_numbered(), level_xml(), _list_number_style(), listed(), num_xml() (+34 more)
 
-### Community 59 - "API Layer"
-Cohesion: 0.14
-Nodes (22): OpenAPI Export Builder, main(), Path, Development tool: writes docs/app/openapi.json, the app's OpenAPI document (API., The document as text, with sorted keys, a two-space indent, ASCII only and one t, Api md, Field names, Gaps (+14 more)
+### Community 59 - "test_openapi_export.py"
+Cohesion: 0.15
+Nodes (23): build_schema(), main(), Path, Development tool: writes docs/app/openapi.json, the app's OpenAPI document…, The document as text, with sorted keys, a two-space indent, ASCII only and one…, api_md(), field_names(), gaps() (+15 more)
 
-### Community 60 - "Test Coverage"
-Cohesion: 0.14
-Nodes (8): dict, candidate_result(), CounterLike, fixture(), official_result(), Synthetic final-run checks; pinned evaluator/decoder code, no CUAD examples or t, RecordAndMetricTests, spec()
+### Community 60 - "RunnerTests"
+Cohesion: 0.05
+Nodes (14): candidate_result(), CounterLike, fixture(), InputTests, CUAD Final Evaluation, official_result(), dict, RealReferenceEngineTests (+6 more)
 
-### Community 61 - "Parser Contract"
+### Community 61 - "properties"
 Cohesion: 0.09
 Nodes (24): items, type, $ref, $ref, enum, items, type, type (+16 more)
 
-### Community 62 - "Test Fixtures"
+### Community 62 - "properties"
 Cohesion: 0.09
 Nodes (24): items, type, items, type, type, type, type, authority_ids (+16 more)
 
-### Community 63 - "Model Calibration"
+### Community 63 - "properties"
 Cohesion: 0.09
 Nodes (24): enum, type, properties, anyOf, enum, type, enum, calibration_scope (+16 more)
 
-### Community 65 - "Test Coverage"
-Cohesion: 0.13
-Nodes (10): CUAD Decoder Experiment Validation, CUAD Decoder Review Validation, candidate(), FixedModel, fixture(), GeometryTests, ModelLoadingTests, CUAD Decoder Geometry Validation (+2 more)
+### Community 65 - "ModelLoadingTests"
+Cohesion: 0.31
+Nodes (4): CUAD Decoder Experiment Validation, CUAD Decoder Review Validation, ModelLoadingTests, CUAD Decoder Geometry Validation
 
-### Community 66 - "Analysis Pipeline"
+### Community 66 - "properties"
 Cohesion: 0.09
 Nodes (23): properties, type, type, Span, type, type, enum, artifact_manifest_sha256 (+15 more)
 
-### Community 67 - "Test Fixtures"
+### Community 67 - "properties"
 Cohesion: 0.09
 Nodes (23): type, type, type, type, type, type, type, properties (+15 more)
 
-### Community 68 - "Document Parsing"
+### Community 68 - "ScopeFixtureTests"
 Cohesion: 0.14
 Nodes (3): Scope Fixture Validation, Contract and regression checks for the scope handoff, not browser tests., ScopeFixtureTests
 
-### Community 69 - "Analysis Pipeline"
-Cohesion: 0.20
-Nodes (19): ConfigError, _int(), API settings, read once from CLAUSEANCHOR_ environment variables.  Parser limits, An environment variable holds a value the API cannot use., _text(), MonkeyPatch, Path, test_a_bad_manifest_digest_names_the_variable_and_not_the_value() (+11 more)
+### Community 69 - ".from_env"
+Cohesion: 0.23
+Nodes (15): MonkeyPatch, parametrize, Path, test_a_bad_manifest_digest_names_the_variable_and_not_the_value(), test_bad_analyzer_names_the_variable_and_not_the_value(), test_bad_number_is_refused(), test_bad_number_message_does_not_echo_the_value(), test_defaults() (+7 more)
 
-### Community 70 - "Backend Services"
-Cohesion: 0.16
-Nodes (10): Analysis Job Queue, Analysis Queue Item, AnalysisResult, The analysis queue: one worker thread, a FIFO with a named limit, and the one an, Stops a waiting or running job. A waiting one ends at once, and a running one at, The store's `on_drop` hook. It runs under the store's lock and only sets flags,, Marks the job stopped and drops its text. The caller holds the lock., Stops a running analysis and waits for the worker thread. (+2 more)
+### Community 70 - "Settings"
+Cohesion: 0.09
+Nodes (26): Session TTL Limit, Settings, build_analyzer(), check_result(), AnalysisQueue, _Item, AnalysisResult, The analysis queue: one worker thread, a FIFO with a named limit, and the one… (+18 more)
 
-### Community 71 - "UI Components"
-Cohesion: 0.11
-Nodes (17): Button, styleFor(), ClauseDetailPanel, ClauseDetailPanelProps, eyebrow, Honest Threshold Warning, PanelData, Review Candidate Note (+9 more)
+### Community 71 - "test_smoke_script.py"
+Cohesion: 0.10
+Nodes (39): _call(), check_analysis(), _check_page(), _http(), main(), Any, Exception, Send (+31 more)
 
-### Community 72 - "CUAD Evaluation"
-Cohesion: 0.20
-Nodes (20): CandidateEngine, CandidateEngine.call, CandidateEngine.init, Configure Arm, OfficialEngine, OfficialEngine.init, Frozen deployment analyzer and a separate benchmark-only reference path.  Refere, Release Engine (+12 more)
+### Community 72 - "test_each_library_error_type_maps_to_malformed_file"
+Cohesion: 0.75
+Nodes (41): declare(), locators(), Exception, LogCaptureFixture, Rewrites the compressed size, the uncompressed size or the checksum the central…, test_a_box_in_a_cell_splits_the_cell_text_around_it(), test_a_box_inside_a_box_is_numbered_before_the_rest_of_its_outer_box(), test_a_document_part_with_no_body_is_malformed() (+33 more)
 
-### Community 73 - "Test Coverage"
-Cohesion: 0.20
-Nodes (8): Align Answers, Return status and unique local pairs -> original answer occurrence IDs., Map gold in the FULL context so windows cannot cut Unicode byte pieces.      Rep, Window Targets, answer(), CuadFeatureTargetTests, Protect source alignment, multi-answer targets, partition binding and resume., targets()
+### Community 73 - "CuadFeatureTargetTests"
+Cohesion: 0.12
+Nodes (7): align_answers(), Map gold in the FULL context so windows cannot cut Unicode byte pieces.…, answer(), CuadFeatureTargetTests, CuadFeatureTokenizerTests, Protect source alignment, multi-answer targets, partition binding and resume., targets()
 
-### Community 74 - "Test Coverage"
-Cohesion: 0.22
-Nodes (5): Candidate, Policy Tests, Synthetic software checks; no real policy/test examples or trained weights., Task, Test Cuad Candidate Policy
+### Community 74 - "PolicyTests"
+Cohesion: 0.24
+Nodes (4): candidate(), PolicyTests, task(), Test Cuad Candidate Policy
 
-### Community 75 - "UI Components"
-Cohesion: 0.14
-Nodes (16): ManualItem, ManualItemVariant, ManualListState, Manual Review State, ManualReviewItem, ManualReviewList, Preview(), MobileDrawer (+8 more)
+### Community 75 - "ManualReviewList.tsx"
+Cohesion: 0.08
+Nodes (30): ConfirmDialogProps, DragHandleIcon(), PilcrowIcon(), ManualItem, ManualItemVariant, ManualListState, Manual Review State, ManualReviewItem() (+22 more)
 
-### Community 76 - "Candidate Analyzer"
+### Community 76 - "properties"
 Cohesion: 0.10
 Nodes (21): properties, anyOf, decision_confidence, reason_code, search_complete, status, unresolved_count, windows_done (+13 more)
 
-### Community 77 - "Test Coverage"
-Cohesion: 0.18
-Nodes (13): Compare Reference, Main, Run the pinned CUAD checkpoint on one fixed, complete official-test question.  R, Fixed source-order selection; never use answer labels to build input., Runtime Versions, Select Question, Smoke, Smoke Cuad Baseline (+5 more)
+### Community 77 - "backend/tests/test_contract.py"
+Cohesion: 0.22
+Nodes (31): main(), as_sent(), _is(), Any, CaptureFixture, Fixtures, MonkeyPatch, parametrize (+23 more)
 
-### Community 78 - "API Layer"
-Cohesion: 0.16
-Nodes (15): Authored Docx, Backend Hashes, Check Analysis, Check Progress, Preflight, Real local ASGI upload -> parser child -> analysis queue -> trained CPU model., Validate exactly the categories returned by the API against its parser text., Use the unmodified app/factory/workers. Parameters enable explicit tiny-model un (+7 more)
+### Community 78 - "test_candidate_analyzer.py"
+Cohesion: 0.08
+Nodes (41): code_hashes(), file_spec(), Offline, fail-closed verification for the candidate-only inference export., The independently supplied canonical manifest digest is the trust anchor., runtime_versions(), code_hashes(), decoder_settings(), Offline, fail-closed verification of a clauseanchor-candidate-only-v1 bundle.… (+33 more)
 
-### Community 79 - "CUAD Evaluation"
-Cohesion: 0.24
-Nodes (17): Aggregate Results, Bind Run, Exact Candidates, Infer Question, Load Model, Main, Make Record, Process Questions (+9 more)
+### Community 79 - "v1_features.py"
+Cohesion: 0.12
+Nodes (26): characters(), code_sha256(), frozen_bundle(), Shared paths and identities for the v1 pipeline. v0's modules in ml/scripts are…, LF-normalised digests of repository files, as v0 recorded its producers., The four partitions, rebuilt from source and checked against the freeze., gate_document(), main() (+18 more)
 
-### Community 80 - "API Layer"
+### Community 80 - "FakeCore"
 Cohesion: 0.15
-Nodes (13): fake_core(), Real mode on a fake: `CandidateOnlyAnalyzer` in the factory becomes this object,, FakeCore, AnalysisResult, A stand-in for the CandidateOnlyAnalyzer class and for its instance.      Call, LogCaptureFixture, MakeClient, Path (+5 more)
+Nodes (11): FakeCore, AnalysisResult, A stand-in for the CandidateOnlyAnalyzer class and for its instance. Calling it…, fixture, LogCaptureFixture, MakeClient, Path, stub() (+3 more)
 
-### Community 81 - "CUAD Evaluation"
+### Community 81 - "Annotation Catalogue"
 Cohesion: 0.12
 Nodes (20): Contract Understanding Atticus Dataset, CUAD Research Authors, CUAD Research Paper, CUAD v1 Source Snapshot, Annotation Catalogue, Arbitration, Cap on Liability, Dispute Escalation (+12 more)
 
-### Community 82 - "Model Calibration"
+### Community 82 - "required"
 Cohesion: 0.11
 Nodes (20): required, required, id, calibration_scope, category_id, clauses, confidence, confidence_band (+12 more)
 
-### Community 83 - "Test Coverage"
-Cohesion: 0.25
-Nodes (6): Sample Epoch, Validate Selection, CuadSamplingTests, Guard fit-only sampling, gold coverage and immutable plan publication., record(), sampling_fixture()
+### Community 83 - "sample_epoch"
+Cohesion: 0.09
+Nodes (14): inspect_group(), Cross-check labels, paired targets and occurrence references before sampling., sample_epoch(), validate_selection(), check(), CuadTrainingAssetTests, CUAD Training Assets, window() (+6 more)
 
-### Community 86 - "Document Parsing"
-Cohesion: 0.13
-Nodes (17): Depends, Request, Session, The bearer check. Every route that needs a session depends on `require_session`., The live session for the bearer token, or a 401 that does not say which check fa, require_session, Fixed API Error Envelope, Takes the file as the raw body, queues a parse and answers at once. The type com (+9 more)
+### Community 85 - "CuadPreparationTests"
+Cohesion: 0.08
+Nodes (5): CuadFamilyTests, CUAD Family Splitting, CuadPreparationTests, CUAD Dataset Preparation, CUAD Dataset Splits
 
-### Community 87 - "Document Parsing"
-Cohesion: 0.25
-Nodes (9): _children(), BlockKind, Turns the parts into plain items, in document order. It holds no assembler, so t, A14: an unknown block-level child is skipped, with a warning and partial., The text of a paragraph, and the text boxes it anchors. Text box content is not, Walks the block-level children of a part, a text box or a cell. In a cell the, Reads one part, or one note. Tables and text boxes are numbered within it., _Walk (+1 more)
-
-### Community 88 - "Backend Services"
-Cohesion: 0.18
-Nodes (8): Bounded Worker Pattern, Parse Queue Item, Parse Job Queue, The parse queue: a bounded queue in the app process, one worker thread, one chil, Marks the job stopped, drops its bytes and kills its child. The caller holds the, Kills the running child and waits for it and for the worker thread., Queues one parse. False when `parse_queue_length` parses are already waiting., The store's `on_drop` hook. It runs under the store's lock. A waiting job loses
-
-### Community 89 - "UI Components"
-Cohesion: 0.13
-Nodes (13): DropdownMenu Focus Ring Test, ConfirmDialog, ConfirmDialogProps, Disclosure, DropdownMenu, MenuItem, Shared Focus-Ring Accessibility, DragHandleIcon() (+5 more)
-
-### Community 90 - "Analysis Pipeline"
-Cohesion: 0.19
-Nodes (12): _decode(), from_dict(), AnalysisResult, Strict JSON conversion and schema export for the core dataclasses., to_dict(), to_json(), main, Main (+4 more)
-
-### Community 91 - "CUAD Evaluation"
+### Community 86 - "test_frontend.py"
 Cohesion: 0.15
-Nodes (17): bootstrap_families, distribution, grouped, project_result, Offline candidate-only policy projection and fixed-policy measurements.  No mode, Project saved real candidates to v2; gold is never used in this function.      S, Select fixed candidates, validate v2 projections, then score against gold., summarize_policy (+9 more)
+Nodes (28): dist(), _envelope(), fixture, MakeClient, MonkeyPatch, parametrize, Path, TestClient (+20 more)
 
-### Community 92 - "Test Coverage"
+### Community 87 - "fixtures.ts"
+Cohesion: 0.07
+Nodes (22): ANALYSIS, at(), BLOCK_STARTS, DOCUMENT_DOCX, DOCUMENT_PARSED, DOCUMENT_PARSING, Fixture, FIXTURES (+14 more)
+
+### Community 88 - "test_pdf_markers.py"
 Cohesion: 0.19
-Nodes (16): Bind Output, Bootstrap Documents, Code Sha, Curve Point, Describe Target, Detailed Point, Diagnose, Load Pools (+8 more)
+Nodes (27): _marker(), Which group of marker opens the line, "numbering" or "item", or None. A line…, list_pdf(), One page of lines at one left edge and one pitch. Nothing in the geometry…, assert_only_the_blocks_differ(), at_1_1_0(), MonkeyPatch, parametrize (+19 more)
 
-### Community 93 - "CUAD Evaluation"
-Cohesion: 0.20
-Nodes (18): Cached Result, Category Comparison, Check Coverage, Choose Point, Detail, Feasible Point, Gate, Load Pools (+10 more)
+### Community 89 - "HeroDemo.tsx"
+Cohesion: 0.15
+Nodes (19): all, dist, probes, problems, quoted, text, SAMPLE_CONTRACT, SAMPLE_FILENAME (+11 more)
 
-### Community 94 - "Test Coverage"
-Cohesion: 0.13
-Nodes (4): Examples, Method Tests, Synthetic tests for leakage boundaries, one method, provenance and resume.  No r, Test Cuad Calibration
+### Community 90 - "check_candidate_release.py"
+Cohesion: 0.27
+Nodes (21): cached_check(), check_bundle(), exercise(), Verify the portable release in an isolated subprocess and run a CPU smoke. This…, Behavior checks shared by the real CPU run and explicit test doubles., run(), smoke_source(), build() (+13 more)
 
-### Community 95 - "Test Coverage"
-Cohesion: 0.18
-Nodes (4): CuadFamilyTests, CUAD Family Splitting, CUAD Dataset Preparation, CUAD Dataset Splits
-
-### Community 96 - "API Layer"
+### Community 91 - "test_api.py"
 Cohesion: 0.22
-Nodes (17): Analysis, error_response(), cancel_job, capabilities(), create_session(), _job_view(), datetime, JSONResponse (+9 more)
+Nodes (21): _error(), MakeClient, parametrize, Path, TestClient, test_a_malformed_request_never_gets_a_500_or_its_own_input_back(), test_capabilities_mode_comes_from_the_analyzer(), test_capabilities_with_an_invalid_catalogue_is_a_503() (+13 more)
 
-### Community 97 - "Document Parsing"
-Cohesion: 0.74
-Nodes (17): New doc, Parsed, The document and job half of the Store that 2-C fills: delete, job state, result, Rows, Store, Test a job can fail with a code, Test a job finishes with a result or a code and never both, Test a job of an expired session is gone (+9 more)
+### Community 92 - "GateTests"
+Cohesion: 0.22
+Nodes (3): GateTests, point(), summaries()
 
-### Community 98 - "Document Start Flow"
+### Community 93 - "validate_cuad_decoder.py"
+Cohesion: 0.07
+Nodes (80): aggregate(), deduplicate(), evaluate(), interval_iou(), match_counts(), All-window dev_select decoding and anchored-span checkpoint selection. Caller…, Probe: first fixed question, all its windows, never selection eligible., Exact-range dedup then score-ordered interval NMS; never concatenate. (+72 more)
+
+### Community 94 - "MethodTests"
+Cohesion: 0.15
+Nodes (3): examples(), MethodTests, Test Cuad Calibration
+
+### Community 95 - "2026-12-02: Part 5-B2, a work budget for interpretation"
+Cohesion: 0.10
+Nodes (20): 2026-12-02: Part 5-B2, a work budget for interpretation, Checks, Copy, Correctness review, Decisions applied, Design, Files changed, Findings during the part (+12 more)
+
+### Community 96 - "require_session"
+Cohesion: 0.10
+Nodes (47): Analysis, Depends, Request, Session, The live session for the bearer token, or a 401 that does not say which check…, require_session(), Fixed API Error Envelope, error_response() (+39 more)
+
+### Community 97 - "test_store_jobs.py"
+Cohesion: 0.56
+Nodes (20): DocumentLimitError, The session already holds MAX_DOCUMENTS_PER_SESSION documents., new_doc(), parsed(), fixture, The document and job half of the Store that 2-C fills: delete, job state,…, rows(), store() (+12 more)
+
+### Community 98 - "properties"
 Cohesion: 0.14
 Nodes (18): properties, minimum, type, type, const, minimum, type, properties (+10 more)
 
-### Community 99 - "CUAD Evaluation"
-Cohesion: 0.27
-Nodes (17): Breakdown, Load Checkpoint Reports, Main, Ordered, Print Summary, Compare five fixed selectors on saved dev_select candidates, without inference., Reproduce original capped scoring and validate every saved source span., Verify hashes, but never torch.load or change an existing training file. (+9 more)
+### Community 99 - "2026-11-30: Phase 5-A review"
+Cohesion: 0.11
+Nodes (19): 2026-11-30: Phase 5-A review, Checks, Checks after the fixes, CodeRabbit, CodeRabbit, second run (1 December 2026), Copy, Next action, Next action (+11 more)
 
-### Community 100 - "API Layer"
-Cohesion: 0.21
-Nodes (17): _analysis_request(), delete_current_session(), delete_document(), _filename(), Depends, Request, Session, The raw body, or None once it passes `limit`. It counts what arrives, so a missi (+9 more)
+### Community 100 - "2026-12-07: Part 5-B3, stop text extraction at the cap"
+Cohesion: 0.11
+Nodes (19): 2026-12-07: Part 5-B3, stop text extraction at the cap, Checks, Copy, Correctness review, Decisions applied, Design, Files changed, Findings during the part (+11 more)
 
-### Community 101 - "Backend Services"
-Cohesion: 0.14
-Nodes (12): AnalysisResult, Ends a waiting or running analysis. `succeeded` and `partial` carry the result,, validate_probability(), Main, Document Index, Main, Download and verify the pinned official CUAD benchmark split files., Sha256 (+4 more)
+### Community 101 - "Backend"
+Cohesion: 0.11
+Nodes (18): Backend, Build and check, Develop, Development setup, Export the API schema, Frontend, Install, Install (+10 more)
 
-### Community 102 - "Test Coverage"
-Cohesion: 0.19
-Nodes (9): Dataset, FitWindowDataset, FitWindowDataset. arrays, FitWindowDataset.close, FitWindowDataset.getitem, FitWindowDataset.init, FitWindowDataset.len, Consume indices from a verified plan, without resampling or reshuffling. (+1 more)
+### Community 102 - "2026-12-01: Part 5-B1, one decode budget for every stream pdfminer decodes"
+Cohesion: 0.11
+Nodes (18): 2026-12-01: Part 5-B1, one decode budget for every stream pdfminer decodes, Checks, Copy, Design: a pre-scan or one choke point, Files changed, Findings during the part, How the budget counts, Measurements behind the limits (+10 more)
 
-### Community 103 - "Document Start Flow"
+### Community 103 - "required"
 Cohesion: 0.13
 Nodes (17): end, start, text, required, required, authority_status, case_name, citation (+9 more)
 
-### Community 104 - "Test Coverage"
+### Community 104 - "Model v1: the declared experiment"
+Cohesion: 0.11
+Nodes (17): 8 December 2026, 5-D3, before any training: arm B offsets, 8 December 2026, 5-D3, before any training: one DeBERTa weight name, Amendments, Arm B: loading the weights safely, Calibration and operating policy, Code, CPU gate, Deadlines (+9 more)
+
+### Community 106 - "create_app"
+Cohesion: 0.10
+Nodes (28): install_error_handling(), Exception, FastAPI, JSONResponse, Request, The error envelope: one fixed shape for every error response. Messages are…, _reply(), ConfigError (+20 more)
+
+### Community 107 - "test_errors.py"
+Cohesion: 0.27
+Nodes (17): _assert_envelope(), _Item, probe(), BaseModel, fixture, LogCaptureFixture, parametrize, TestClient (+9 more)
+
+### Community 108 - "API"
+Cohesion: 0.12
+Nodes (17): 11. Document fields, 12. Party binding `[CONTRACT]`, 13. Reserved names, 14. The OpenAPI schema, 1. Conventions, 2. Error envelope, 4. Configuration, 5. Catalogue `[CONTRACT]` (+9 more)
+
+### Community 109 - "2026-11-30: Part 5-A5, keep the probes as tests"
+Cohesion: 0.12
+Nodes (17): 2026-11-30: Part 5-A5, keep the probes as tests, Black box and stress, Branch coverage, Checks, Next action, Processes, README, Reviews (+9 more)
+
+### Community 110 - "Backend Phases"
+Cohesion: 0.12
+Nodes (12): 5-B: close the three PDF bomb gaps, 5-C: noted ahead of its start, 5-D: model v1, Backend Phases, Frontend track, Phase 0: Docs, Phase 1: Parser, Phase 2: API skeleton (+4 more)
+
+### Community 111 - "Body"
 Cohesion: 0.26
-Nodes (5): Inspect Group, Cross-check labels, paired targets and occurrence references before sampling., CUAD Training Assets, CuadFeatureCoverageTests, CUAD Training Plan
+Nodes (11): asgi_post(), Body, Any, A request body for `asgi_post` that records how many bytes the app took from…, POSTs straight into the app, with no server and no TestClient in between, and…, analyses_path(), test_a_body_over_the_cap_is_a_422_before_the_document_is_looked_up(), test_a_body_that_arrives_in_pieces_still_starts_the_analysis() (+3 more)
 
-### Community 106 - "API Layer"
-Cohesion: 0.17
-Nodes (14): create_app, _lifespan(), FastAPI, The FastAPI app. `create_app(settings)` builds one, so tests bring their own set, `clock` is the one source of time for expiry, so tests move it by hand., Sweep Background Task, MonkeyPatch, test_create_app_without_settings_reads_the_environment() (+6 more)
+### Community 112 - "Block"
+Cohesion: 0.11
+Nodes (18): RAM Text Store with TTL, SQLite Metadata Store, Upload and Analysis Request Flow, Analysis, Capabilities, additionalProperties, type, additionalProperties (+10 more)
 
-### Community 107 - "API Layer"
-Cohesion: 0.33
-Nodes (15): Assert envelope, Item, Probe, BaseModel, LogCaptureFixture, TestClient, The app with three routes that only tests have: path and query numbers, a body,, Test 404 does not echo the path (+7 more)
-
-### Community 108 - "Test Coverage"
-Cohesion: 0.15
-Nodes (5): FeatureTokenizer.init, InputTests, CUAD Final Evaluation, RealReferenceEngineTests, Tokenizer
-
-### Community 109 - "Test Coverage"
-Cohesion: 0.28
-Nodes (11): Initial Progress, Learning Rate, Main, Resumable clean CUAD training; default invocation performs only TWO updates.  Fi, One completed effective batch, including a correctly weighted short tail., Record Evaluation, Run, Train Cuad (+3 more)
-
-### Community 110 - "Test Coverage"
-Cohesion: 0.29
-Nodes (5): Amp Update Tests, Assert Tree Equal, Example, Real GradScaler overflow, same-batch replay and legacy checkpoint recovery., Test Cuad Amp Recovery
-
-### Community 111 - "API Layer"
-Cohesion: 0.22
-Nodes (12): asgi_post(), Streaming ASGI Request Body, Any, Made-up test data: a catalogue and a clock that only moves when a test moves it,, A request body for `asgi_post` that records how many bytes the app took from it., POSTs straight into the app, with no server and no TestClient in between, and re, analyses_path(), test_a_body_over_the_cap_is_a_422_before_the_document_is_looked_up() (+4 more)
-
-### Community 112 - "API Layer"
-Cohesion: 0.13
-Nodes (15): RAM Text Store with TTL, SQLite Metadata Store, Upload and Analysis Request Flow, Analysis, Capabilities, additionalProperties, required, type (+7 more)
-
-### Community 113 - "Parser Contract"
+### Community 113 - "required"
 Cohesion: 0.13
 Nodes (14): additionalProperties, text_sha256, warnings, required, $schema, title, type, blocks (+6 more)
 
-### Community 114 - "ML Scripts"
-Cohesion: 0.28
-Nodes (14): display_units, exact_keys, load_families, main, observe, paragraph_units, Check development fixtures, not the running application or a trained model.  The, Compute a reference snapshot independently of the checked-in expectations. (+6 more)
+### Community 114 - "ValueError"
+Cohesion: 0.11
+Nodes (24): validate_probability(), display_units(), exact_keys(), load_families(), main(), observe(), paragraph_units(), Check development fixtures, not the running application or a trained model. The… (+16 more)
 
-### Community 115 - "Test Coverage"
+### Community 115 - "README claims"
+Cohesion: 0.12
+Nodes (15): Accessibility, Carried, CI, Counted, Decisions, Evaluation, Hosting, Limits (+7 more)
+
+### Community 116 - "v1_assets.py"
 Cohesion: 0.21
-Nodes (12): Bind Features, FeatureTokenizer, FeatureTokenizer.context, FeatureTokenizer.question, FeatureTokenizer.windows, File Spec, Group Inputs, Main (+4 more)
+Nodes (14): qa_model(), An unloaded two-output QA model of the arm's architecture., directory(), file_specs(), initialize(), load_deberta_encoder(), main(), prepare() (+6 more)
 
-### Community 116 - "Test Coverage"
-Cohesion: 0.28
-Nodes (5): Build Shard, Write into a private staging directory; publish only on success., Check hashes and typed array schema before reusing a shard., Verify Shard, CuadFeatureTokenizerTests
+### Community 119 - "3. Foundations"
+Cohesion: 0.13
+Nodes (14): 1. Product context, 2. Design concept: "Marginalia", 3.1 Color: core, 3.2 Color: semantic (every one must also carry an icon and a text label, never color alone), 3.3 Highlight tints (for spans inside the contract text), 3.4 Typography, 3.5 Spacing, radius, elevation, layout, 3.6 Iconography (+6 more)
 
-### Community 119 - "Backend Services"
-Cohesion: 0.19
-Nodes (9): Session TTL Limit, Settings, MonkeyPatch, Path, The analyzer factory, and the promise that stub mode loads no model library., test_a_directory_that_is_not_a_bundle_fails_and_is_not_replaced_by_the_stub(), test_real_mode_builds_the_candidate_only_analyzer_on_cpu_with_the_digest(), test_real_mode_with_incomplete_settings_fails_and_never_builds_the_stub() (+1 more)
+### Community 120 - "enum"
+Cohesion: 0.18
+Nodes (11): enum, BLANK_PAGE, COLUMN_ORDER_UNCERTAIN, EMBEDDED_OBJECT, MORE_THAN_TWO_COLUMNS, NUMBERING_AMBIGUOUS, NUMBERING_NOT_RENDERED, PARTIALLY_SCANNED_PDF (+3 more)
 
-### Community 120 - "Parser Contract"
-Cohesion: 0.14
-Nodes (14): enum, properties, code, detail, BLANK_PAGE, COLUMN_ORDER_UNCERTAIN, EMBEDDED_OBJECT, MORE_THAN_TWO_COLUMNS (+6 more)
-
-### Community 121 - "Parser Contract"
+### Community 121 - "StructureNode"
 Cohesion: 0.14
 Nodes (14): StructureNode, properties, properties, additionalProperties, type, name_span, additionalProperties, else (+6 more)
 
-### Community 122 - "Parser Contract"
+### Community 122 - "enum"
 Cohesion: 0.14
 Nodes (14): text, enum, clause, definition, footer, footnote, header, heading (+6 more)
 
-### Community 124 - "Backend Services"
+### Community 123 - "2026-11-10: Part 4-B.1, a portfolio README with live screenshots"
+Cohesion: 0.14
+Nodes (14): 2026-11-10: Part 4-B.1, a portfolio README with live screenshots, Checks, on the final files, Decisions, Docs checked, Findings in the live app, Follow-up fixes before the commit, Not run, Processes (+6 more)
+
+### Community 124 - "CUAD Cross-Split Text Review"
 Cohesion: 0.22
 Nodes (13): CUAD Cross-Split Text Review, CUAD Data Review, Exact-Text Family Deduplication, AduroBioTech Question-Level Hold, CUAD Federated Services-Family Source Review, CUAD PCQuote Co-branding-Family Source Review, CUAD Remaining Cross-Split Candidate Review, CUAD Remaining Training-Family Review (+5 more)
 
-### Community 125 - "Test Fixtures"
+### Community 125 - "$defs"
 Cohesion: 0.15
 Nodes (12): additionalProperties, type, additionalProperties, type, $defs, CategoryResult, ClauseFinding, Passage (+4 more)
 
-### Community 126 - "Test Fixtures"
+### Community 126 - "$ref"
 Cohesion: 0.15
 Nodes (13): items, type, items, type, $ref, items, type, categories (+5 more)
 
-### Community 127 - "Test Coverage"
-Cohesion: 0.28
-Nodes (4): check(), CuadTrainingAssetTests, Guard the base checkpoint identity and code-point/overlap tokenizer checks., window()
+### Community 127 - "Deploy: going live on Azure"
+Cohesion: 0.14
+Nodes (14): 10. Sharing, 1. Upload the model, 2. Build the image, 3. One-time setup in Cloud Shell, 4. Create the app, 5. Verify, 6. Update after a code change, 7. Demo day (+6 more)
 
-### Community 128 - "Test Coverage"
-Cohesion: 1.00
-Nodes (12): Structure of, Test a docx contents list with tab page numbers makes no clause nodes, Test a list label names the node, Test a nested table has no node of its own, Test a numeral list after h is read as numerals in a word file, Test a pdf contents page makes no clause nodes, Test a table is one leaf node with its cells, Test a word list continues across an empty numbered paragraph (+4 more)
+### Community 128 - "System audit: scale, security, cost and failure"
+Cohesion: 0.14
+Nodes (14): 0. What the app is, in numbers, 3.1 Jury, round 1, 3.2 Jury, round 2, 3.3 Verdict, 3. Vendor lock-in and migration, 6.1 Jury, round 1, 6.2 Jury, round 2, 6.3 Verdict (+6 more)
 
-### Community 129 - "CUAD Evaluation"
+### Community 129 - "CUAD Family Policy"
 Cohesion: 0.21
 Nodes (12): Official CUAD Baseline, Unvalidated Pooled Calibration, Candidate-Only Operating Policy, CUAD Family Policy, Legacy Family Screen, Final Evaluation Protocol, Frozen CUAD Partition, Cohort-Balanced Split Policy (+4 more)
 
-### Community 130 - "Parser Contract"
+### Community 130 - "items"
 Cohesion: 0.18
 Nodes (12): items, maxItems, minItems, items, type, items, maxItems, minimum (+4 more)
 
-### Community 131 - "Document Start Flow"
+### Community 131 - "required"
 Cohesion: 0.23
 Nodes (12): required, end, id, start, required, required, bbox, kind (+4 more)
 
-### Community 132 - "Frontend Application"
-Cohesion: 0.20
+### Community 132 - "tokens.test.ts"
+Cohesion: 0.18
 Nodes (10): check(), css, dark, light, luminance(), Pair, plainStatus, ratio() (+2 more)
 
-### Community 133 - "Test Fixtures"
+### Community 133 - "required"
 Cohesion: 0.17
 Nodes (12): RuleFlag, additionalProperties, required, type, authority_ids, evidence_spans, label_key, note (+4 more)
 
-### Community 134 - "Test Fixtures"
+### Community 134 - "files"
 Cohesion: 0.17
 Nodes (11): files, 01_supported_and_outside.json, 02_outside_only.json, 03_mixed_paragraph.json, 04_broad_span.json, 05_distant_clauses.json, 06_incomplete.json, 07_positions.json (+3 more)
 
-### Community 136 - "Parser Contract"
+### Community 135 - "candidate"
 Cohesion: 0.18
-Nodes (11): additionalProperties, type, $defs, Block, ParseWarning, additionalProperties, required, type (+3 more)
+Nodes (3): candidate(), GeometryTests, EvidenceTests
 
-### Community 137 - "API Layer"
+### Community 136 - "$defs"
+Cohesion: 0.18
+Nodes (11): $defs, ParseWarning, additionalProperties, properties, required, type, code, detail (+3 more)
+
+### Community 137 - "Category Catalogue 1.0.0"
 Cohesion: 0.18
 Nodes (11): Candidate-Only API Integration Check, Candidate Prototype: Local Parser/API Integration Check, Candidate Prototype Packaging and Integration Checks, Candidate Prototype Package Verification, Category Catalogue 1.0.0, not_validated Category Support, Stable Namespaced Category Identity, Analyzer Interface Contract (+3 more)
 
-### Community 138 - "Test Coverage"
-Cohesion: 0.31
-Nodes (3): Joint Marginal Loss, Mean -log sum P(start)*P(end) over UNIQUE annotated pairs per window.      FP32, MarginalLossTests
+### Community 138 - "copy.test.ts"
+Cohesion: 0.14
+Nodes (12): demo, demoNotice, errors, examples, expired, footer, how, landing (+4 more)
 
-### Community 139 - "CUAD Evaluation"
+### Community 139 - "disjoint_full Decoder Variant"
 Cohesion: 0.20
 Nodes (10): near_score_sentence_pack_v1, The Single Bounded Decoder Experiment, disjoint_full Decoder Variant, CUAD Full-Candidate Decoder Review, Clean-Checkpoint CUAD Evaluation, Frozen Final Extraction Evaluation, Boundary-Aware Candidate Selection, CUAD Source-Span Error Review (+2 more)
 
-### Community 140 - "Analysis Pipeline"
+### Community 140 - "required"
 Cohesion: 0.20
 Nodes (10): additionalProperties, required, type, AnalysisResult, text_sha256, warnings, artifact_manifest_sha256, categories (+2 more)
 
-### Community 142 - "Data Storage"
-Cohesion: 0.36
-Nodes (8): name, File Spec, Latest, Transactional local training checkpoints. Caller holds the run lock.  A checkpoi, Restore, Restore Rng, Rng State, Save
+### Community 141 - "structure.test.ts"
+Cohesion: 0.14
+Nodes (11): confidenceBand, css, dropzone, footer, header, hero, landing, layout (+3 more)
 
-### Community 143 - "Test Coverage"
-Cohesion: 0.25
-Nodes (4): disjoint_candidates(), exact_candidates(), Preserve original exact-dedup semantics without its overlap suppression., Frozen Parity Tests
+### Community 142 - "3. Endpoints"
+Cohesion: 0.15
+Nodes (13): 3. Endpoints, `DELETE /api/v1/documents/{document_id}`, `DELETE /api/v1/sessions/current`, `GET /api/v1/analyses/{analysis_id}`, `GET /api/v1/capabilities`, `GET /api/v1/documents/{document_id}`, `GET /api/v1/health`, `GET /api/v1/jobs/{job_id}` (+5 more)
 
-### Community 144 - "Test Coverage"
-Cohesion: 0.39
-Nodes (3): Keep the original run identity; bind a specific recovery in a sidecar.      This, Resolve Execution, Recovery Identity Tests
+### Community 143 - "2026-11-29: Part 5-A2, on Linux a memory-cap kill is reported as a malformed file"
+Cohesion: 0.15
+Nodes (13): 2026-11-29: Part 5-A2, on Linux a memory-cap kill is reported as a malformed file, Checks, How the Linux runs were made, Next action, Phase-start review (Rules section 7), Processes, Reviews, Seen and left alone (+5 more)
 
-### Community 146 - "Test Coverage"
+### Community 145 - "2026-11-25: Part 4-B.5, the README rebuild: a live session, refusals and numbers"
+Cohesion: 0.17
+Nodes (12): 2026-11-25: Part 4-B.5, the README rebuild: a live session, refusals and numbers, Capture runs, Checks, Encode settings, Processes, Reviews, Scrubs, Seen and left alone (+4 more)
+
+### Community 146 - "_text"
 Cohesion: 0.22
 Nodes (9): _latin_unicode, list_pdf, _long_lines, _partly_scanned, _pdf, _simple, _text, _tight_clauses (+1 more)
 
-### Community 147 - "API Layer"
-Cohesion: 0.32
-Nodes (7): install_error_handling(), Exception, FastAPI, JSONResponse, Request, The error envelope: one fixed shape for every error response.  Messages are fixe, _reply()
-
-### Community 148 - "API Layer"
-Cohesion: 0.25
-Nodes (8): _document_json(), Any, The document's metadata and, once it is parsed, the full parser output. Another, The parser's full output, plus `page` on every node (API.md section 3). The page, read_document, AnalysisRequest, Analysis and Document API Views, Unknown fields are refused (plan 9.1). The ids and the scope are both required (
-
-### Community 149 - "UI Components"
+### Community 148 - "test_document_read.py"
 Cohesion: 0.29
-Nodes (6): MetricCell, MetricCellProps, MetricVariant, PerformanceTableRow, PerformanceTableRowProps, PerfVariant
+Nodes (20): _document_json(), Any, The parser's full output, plus `page` on every node (API.md section 3). The…, party_docx(), parametrize, TestClient, 2-E: what a document read adds to the parser output and what it passes through…, `detail` reaches the client as it is, so it must never hold file text. Every… (+12 more)
 
-### Community 150 - "CUAD Evaluation"
-Cohesion: 0.43
-Nodes (7): Audit Features, Main, Pools, Prepare, Audit saved CUAD features and prepare deterministic fit-only epoch samples.  Run, Read the existing artifacts, independently cross-checking target tables., Same
+### Community 149 - "2026-11-03: Part 2-R, step 1, the phase review (findings only)"
+Cohesion: 0.18
+Nodes (11): 2026-11-03: Part 2-R, step 1, the phase review (findings only), Carried forward from Phase 2, Checks, Dependency audit (R11, R12), Docs against code (R13), Findings, Mutation check (R9), Not verified (+3 more)
 
-### Community 151 - "Analysis Pipeline"
+### Community 150 - "2026-11-11: Part 4-B.2, system audit against scale, security, cost and failure"
+Cohesion: 0.18
+Nodes (11): 2026-11-11: Part 4-B.2, system audit against scale, security, cost and failure, Checks, on the final code, Docs checked, Not run, Processes, Red before green, Reviews, Sources read on 11 November 2026 (+3 more)
+
+### Community 151 - "Stub Analysis Result"
 Cohesion: 0.38
 Nodes (7): Arbitration, Cap on Liability, Non-Compete, Question Set, Stub Analysis Result, Fixture Contract, Category Catalogue
 
-### Community 152 - "Test Coverage"
+### Community 152 - "Main Entry Point"
 Cohesion: 0.33
 Nodes (7): Frontend HTML Shell, Frontend Package Manifest, Font Performance Tests, Main Entry Point, Design Token Tests, TypeScript Compiler Options, Vite Configuration
 
-### Community 155 - "Test Coverage"
+### Community 155 - "build_docx"
 Cohesion: 0.29
 Nodes (7): build_docx, _header_footer, _list_number_style, _notes, _simple_docx, _tracked, _word_notes
 
-### Community 156 - "API Layer"
-Cohesion: 1.00
-Nodes (6): Test a heading is at least sixty percent capitals and at most eighty characters, Test a line that is not a short all caps line is not a heading, Test a schedule word in running text is not a schedule, Test a section word in running text is not a heading, Test an all caps contents entry is not a heading, Test schedule words start a schedule node
+### Community 156 - "2026-11-27: Part 5-A1, an archive zipfile cannot open gives a 500"
+Cohesion: 0.18
+Nodes (11): 2026-11-27: Part 5-A1, an archive zipfile cannot open gives a 500, Checks, Next action, Processes, Reviews, Seen and left alone, Start, Suggested commit (+3 more)
 
-### Community 157 - "Candidate Analyzer"
+### Community 157 - "Incomplete processing takes precedence"
 Cohesion: 0.33
 Nodes (6): Incomplete processing takes precedence, Incomplete processing overrides completed manual-review inventory and absence claims., Incomplete processing overrides completed manual-review inventory and absence claims., Incomplete processing overrides completed manual-review inventory and absence claims., Incomplete processing overrides completed manual-review inventory and absence claims., Incomplete processing overrides completed manual-review inventory and absence claims.
 
-### Community 158 - "Frontend Application"
+### Community 158 - "ClauseAnchor Favicon"
 Cohesion: 0.40
 Nodes (5): Accessible Scalable Icon, Balance Scale, ClauseAnchor Favicon, Document Brackets, Light and Dark Theme Styling
 
-### Community 159 - "Test Fixtures"
+### Community 159 - "Position, union, hierarchy and gap edge cases"
 Cohesion: 0.40
 Nodes (5): Position, union, hierarchy and gap edge cases, Leading/trailing separators count in full coverage. Whitespace-only leaves need no card and remain in the full text., Adjacent accepted intervals from two requested categories jointly cover a unit. Union coverage, not the longest individual span, decides full coverage., Overlapping sibling leaves force exact-paragraph fallback, not dropped text or double-counted ranges., Only the SECOND repeated clause is accepted. Nested parents are not cards. Gaps remain visible; emoji offsets count code points.
 
-### Community 160 - "Architecture"
+### Community 160 - "Canonical Parser"
 Cohesion: 0.50
 Nodes (4): Canonical Parser, PDF Reading Order, Scanned PDF Handling, Unicode Code Point Offsets
 
-### Community 162 - "Test Coverage"
-Cohesion: 0.67
-Nodes (3): Path, Path, size and modification time of every file under root, tool folders left out, snapshot()
+### Community 162 - "2026-11-30: Part 5-A3, the ML suite does not run on a fresh clone"
+Cohesion: 0.18
+Nodes (11): 2026-11-30: Part 5-A3, the ML suite does not run on a fresh clone, Checks, How the ML runs were made, Next action, Processes, Reviews, Seen and left alone, Start (+3 more)
 
-### Community 163 - "Candidate Analyzer"
+### Community 163 - "disjoint_candidates"
 Cohesion: 0.67
 Nodes (3): Disjoint Full Decoder, disjoint_candidates, exact_candidates
 
-### Community 164 - "Machine Learning"
-Cohesion: 0.67
-Nodes (3): clauseanchor_core Public API, clauseanchor-core Package, ML Runtime Requirements
-
-### Community 165 - "Test Fixtures"
+### Community 165 - "Proposed categories are not validated support"
 Cohesion: 0.67
 Nodes (3): Proposed categories are not validated support, Catalogue membership is not validated decision support. This proposed category has no measured policy or model., Catalogue membership is not validated decision support. This proposed category has no measured policy or model.
 
-### Community 166 - "Machine Learning"
+### Community 166 - "Baseline Evaluation Stack"
 Cohesion: 1.00
 Nodes (3): Baseline Evaluation Stack, Evaluation Libraries, Inference Libraries
 
+### Community 175 - "2026-11-30: Part 5-A4, a CI test job"
+Cohesion: 0.18
+Nodes (11): 2026-11-30: Part 5-A4, a CI test job, Checks, How the commands were proven, Next action, Processes, Reviews, Seen and left alone, Start (+3 more)
+
+### Community 176 - "2026-12-07: Parts 5-B4 and 5-B5, and the Phase 5-B review"
+Cohesion: 0.18
+Nodes (11): 2026-12-07: Parts 5-B4 and 5-B5, and the Phase 5-B review, 5-B4: nothing real changed, 5-B5: the bombs stay closed, Checks, Decisions applied, Not verified, Output changes, Processes (+3 more)
+
+### Community 190 - "Frontend Design Direction"
+Cohesion: 0.18
+Nodes (10): 0. How to read this file, 10. Skills and commands, 12. Accessibility plan (WCAG 2.2 AA), 13. Tests, 14. Part scopes and acceptance, 15. Open decisions, 16. Deviations from the brief, 9.1 The journey, scene by scene (amendment D) (+2 more)
+
+### Community 191 - "17. Amendments"
+Cohesion: 0.18
+Nodes (11): 17.10 4-B.4: the Processing incomplete band says what was left out, 17.1 FE-1: plan design review, 17.2 FE-2: foundations, 17.3 FE-3: landing and the live hero, 17.4 FE-4: the stepped start flow, 17.5 FE-5: the Reader composition and motion, 17.6 FE-6: the secondary pages, and the overlay enters, 17.7 FE-R: fixes after the phase review (+3 more)
+
+### Community 192 - "2. Security blind-spot audit"
+Cohesion: 0.18
+Nodes (11): 2.10 Verdict, 2.1 Session and authentication, 2.2 Rate abuse, 2.3 Upload attacks, 2.4 Injection and rendering, 2.5 Data exposure, 2.6 Client-side trust, 2.7 Supply chain (+3 more)
+
+### Community 193 - "ML pipeline: raw CUAD to an exported bundle"
+Cohesion: 0.18
+Nodes (10): 1. Source and splits, 2. Backbone, features and training samples, 3. Training and decoder validation, 4. Export, 5. Evaluation and release, as v0 ran them, 6. Scripts outside the chain, 7. What v1 cannot reuse, 8. v1 (+2 more)
+
+### Community 194 - "2026-11-03: Part 2-R, step 2, commit 3 of 8 (R4, parser 1.4.0)"
+Cohesion: 0.20
+Nodes (10): 2026-11-03: Part 2-R, step 2, commit 3 of 8 (R4, parser 1.4.0), Checks, Held `[CONTRACT]` item for Tanishq, Identity proof, Measurements, before the change, Not verified, One reading of the step 1 fix, Red run, before the change (+2 more)
+
+### Community 195 - "2026-11-04: Part 2-R, step 2, commit 7 of 8 (R11 and R26)"
+Cohesion: 0.20
+Nodes (10): 2026-11-04: Part 2-R, step 2, commit 7 of 8 (R11 and R26), Checks, Differences from the step 1 fix, How the pins were made, and three things that went wrong, Not verified, Red run, before the change, Results, Reviews in this session, with no outside tool (+2 more)
+
+### Community 196 - "2026-11-06: Part 4-C1, switch the frontend to the HTTP adapter"
+Cohesion: 0.20
+Nodes (10): 2026-11-06: Part 4-C1, switch the frontend to the HTTP adapter, Checks, on the final code, Docs checked, Live run, Not run, Processes, Re-check on 6 November, Red before green (+2 more)
+
+### Community 197 - "2026-11-09: Part 4-B, the deployment image and its CI workflow"
+Cohesion: 0.20
+Nodes (10): 2026-11-09: Part 4-B, the deployment image and its CI workflow, Checks, on the final code, Decisions, Docs checked, Not run, and unproven until the first workflow run, Processes, Red before green, Reviews (+2 more)
+
+### Community 198 - "2026-11-10: Part 4-B close, record the live deployment"
+Cohesion: 0.20
+Nodes (10): 2026-11-10: Part 4-B close, record the live deployment, Checks, on the final code, Decisions, Docs checked, Not run, Processes, Reviews, Start (+2 more)
+
+### Community 199 - "2026-11-24: Part 4-B.3 close, the redeploy record and the live README shots"
+Cohesion: 0.20
+Nodes (10): 2026-11-24: Part 4-B.3 close, the redeploy record and the live README shots, Checks, Not changed, and still open, Processes, Reviews, Start, Suggested commit, The deploy, as Aryan reported it from Cloud Shell (+2 more)
+
+### Community 200 - "2026-11-24: Part 4-B.3, the UI pass: page structure, truth in the copy and state motion"
+Cohesion: 0.20
+Nodes (10): 2026-11-24: Part 4-B.3, the UI pass: page structure, truth in the copy and state motion, Checks, on the final code, Docs checked, Not run, Processes, Red before green, Reviews, Start (+2 more)
+
+### Community 201 - "2026-11-24: Part 4-B.4, the Processing incomplete band says what was left out"
+Cohesion: 0.20
+Nodes (10): 2026-11-24: Part 4-B.4, the Processing incomplete band says what was left out, Checks, Processes, Reviews, Seen and left alone, Start, Suggested commits, Tests (+2 more)
+
+### Community 202 - "6. Page compositions"
+Cohesion: 0.20
+Nodes (10): 6.1 Landing (`/`), 6.2 Start flow (`/start`), 6.3 Reader (`/review/:documentId`), 6.4 How it works (`/how-it-works`), 6.5 Accuracy (`/accuracy`), 6.6 Expired and NotFound, 6.7 Development-only controls, 6.8 Loading and code splitting (+2 more)
+
+### Community 203 - "Spec amendments (Phase 1)"
+Cohesion: 0.20
+Nodes (10): 1-A, 1-B, 1-C, 1-D, 1-D2, 1-E, 1-F, Every part (+2 more)
+
+### Community 204 - "Backend Rules"
+Cohesion: 0.20
+Nodes (9): 1. Repository and ownership, 2. The part protocol (how every phase is delivered), 3. Environment, 4. Libraries, 5. Code rules, 6. Docs to update in every part, 7. Skills and commands, and when to use them, 8. Definition of done for a part (+1 more)
+
+### Community 206 - "2026-11-04: Part 2-R, step 2, commit 6 of 8 (R8 and R9)"
+Cohesion: 0.22
+Nodes (9): 2026-11-04: Part 2-R, step 2, commit 6 of 8 (R8 and R9), Checks, Differences from the step 1 fix, Not verified, R8: the timing test, Reviews in this session, with no outside tool, The red run of a test-only commit, What changed (+1 more)
+
+### Community 207 - "2026-11-04: Part 2-R, step 2, commit 8 of 8 (R13, R21 and R22; Phase 2 closes)"
+Cohesion: 0.22
+Nodes (9): 2026-11-04: Part 2-R, step 2, commit 8 of 8 (R13, R21 and R22; Phase 2 closes), Checks, Differences from the step 1 fix, Not verified, R13: the docs against code, R21 and R22, Reviews in this session, with no outside tool, The deviation list (+1 more)
+
+### Community 208 - "2026-11-06: Part 4-C1 follow-up, the last two public over-promises"
+Cohesion: 0.22
+Nodes (9): 2026-11-06: Part 4-C1 follow-up, the last two public over-promises, Checks, on the final code, Copy passes, Noticed, not changed, Processes, Red first, Reviews, Second round: the three lines left alone (+1 more)
+
+### Community 209 - "2026-11-06: Part 4-C1, live-run results and fixes"
+Cohesion: 0.22
+Nodes (9): 2026-11-06: Part 4-C1, live-run results and fixes, Backend follow-ups, none done here, Checks, on the final code, Docs checked, Processes, Red first, Reviews, The live run (+1 more)
+
+### Community 210 - "2026-12-07: 5-B close: parser 2.0.0 and the peak ceiling"
+Cohesion: 0.22
+Nodes (9): 2026-12-07: 5-B close: parser 2.0.0 and the peak ceiling, 5-B closes as it stands, Checks, Next action, Parser 2.0.0, Processes, Review, Suggested commits (+1 more)
+
+### Community 211 - "5. Layout system and tokens"
+Cohesion: 0.22
+Nodes (9): 5.1 Breakpoints, 5.2 Layout primitives (built in FE-2), 5.3 Type, 5.4 Colour changes (approved at FE-2, decision D6), 5.5 Spacing, rhythm and widths, 5.6 Hit area and focus, 5.7 Elevation, 5.8 Browser surfaces and links (+1 more)
+
+### Community 212 - "1. Data model stress test"
+Cohesion: 0.22
+Nodes (9): 1.1 The entities that exist, 1.2 The 10,000 daily users simulation, 1.3 Structural weaknesses, 1.4 Fixed in this audit: SA1, 1.5 The persistent schema a later version would need, 1.6 Jury, round 1, 1.7 Jury, round 2 (after adding SA1, SA3, SA5, SA6, SA7 and SA19), 1.8 Verdict (+1 more)
+
+### Community 213 - "ML build log"
+Cohesion: 0.22
+Nodes (8): 2026-09-26: starter preparation, 2026-10-01: Local starter verification, 2026-11-30: Part 5-A3, the suite on a fresh clone, 2026-12-07: Part 5-D1, map the pipeline and pin the training packages, 2026-12-08: Part 5-D2, declare model v1, 2026-12-08: Part 5-D3, rebuild the inputs, smoke both arms, first CPU gate, ML build log, New entry template
+
+### Community 214 - "test_v1_experiment.py"
+Cohesion: 0.28
+Nodes (3): DeclarationTests, Guards for the declared v1 experiment (ml/configs/cuad_v1_experiment.json). The…, TokenCountTests
+
+### Community 215 - "2026-11-03: Part 2-R, step 2, commit 2 of 8 (R3)"
+Cohesion: 0.25
+Nodes (8): 2026-11-03: Part 2-R, step 2, commit 2 of 8 (R3), Checks, Differences from the step 1 fix, Measurements, before any code, Not verified, Red run, before the check, Reviews in this session, with no outside tool, What changed
+
+### Community 216 - "2026-11-04: Part 2-R, step 2, commit 4 of 8 (R7 and R24)"
+Cohesion: 0.25
+Nodes (8): 2026-11-04: Part 2-R, step 2, commit 4 of 8 (R7 and R24), Checks, Differences from the step 1 fix, Not verified, Red run, before the change, Reviews in this session, with no outside tool, The gap, read before any code, What changed
+
+### Community 217 - "2026-11-04: Part 2-R, step 2, commit 5 of 8 (R10)"
+Cohesion: 0.25
+Nodes (8): 2026-11-04: Part 2-R, step 2, commit 5 of 8 (R10), Checks, Differences from the step 1 fix, Not verified, Red run, before the change, Reviews in this session, with no outside tool, The columns, read before any code, What changed
+
+### Community 218 - "4. Cost explosion simulation"
+Cohesion: 0.25
+Nodes (8): 4.1 Prices and limits, with their sources, 4.2 The monthly cost at 100, 1,000 and 10,000 daily users, 4.3 What spikes without warning, 4.4 Design choices that raise cost sensitivity, and the cheapest safeguards, 4.5 Jury, round 1, 4.6 Jury, round 2, 4.7 Verdict, 4. Cost explosion simulation
+
+### Community 219 - "5. Failure mode simulation"
+Cohesion: 0.25
+Nodes (8): 5.1 In order of what happens, 5.2 State lost or inconsistent, 5.3 Monitoring with logs destination none, 5.4 Safeguards, 5.5 Jury, round 1, 5.6 Jury, round 2, 5.7 Verdict, 5. Failure mode simulation
+
+### Community 220 - "LoopingDoc"
+Cohesion: 0.29
+Nodes (5): Stands in for PDFObjRef.resolve of pdfminer.six 20260107. resolve1 calls it…, _resolve_reference(), LoopingDoc, The part of a document a reference needs. Fails instead of being followed…, PDFObjRef
+
+### Community 221 - "2026-11-03: Part 2-R, step 2, commit 1 of 8 (R1 and R2)"
+Cohesion: 0.29
+Nodes (7): 2026-11-03: Part 2-R, step 2, commit 1 of 8 (R1 and R2), Checks, Differences from the step 1 fix, Not verified, Red run, before any code, Reviews in this session, with no outside tool, What changed
+
+### Community 222 - "2. Audit of the baseline"
+Cohesion: 0.29
+Nodes (7): 2.1 Privacy, structure and accessibility, 2.2 Contrast (computed, WCAG relative luminance, 70 pairs), 2.3 Layout and composition, 2.4 Reader measure (the corrected figures), 2.5 Landing composition, 2.6 Motion and code signals, 2. Audit of the baseline
+
+### Community 223 - "DocumentTests"
+Cohesion: 0.29
+Nodes (3): CUAD Decoder Error Review, DocumentTests, CUAD Score Diagnostics
+
+### Community 224 - "10. Analyses"
+Cohesion: 0.33
+Nodes (6): 10. Analyses, `decision_coverage`, `processing_complete`, Result checks, Sample mode, What the API never changes
+
+### Community 225 - "2026-12-08: Part 5-D2, model v1 declared"
+Cohesion: 0.33
+Nodes (6): 2026-12-08: Part 5-D2, model v1 declared, Checks, Plan review over 5-D2 to 5-D6, Processes, Reviews, Suggested commit
+
+### Community 226 - "2026-11-06: Part 4-C1, decisions on the ten calls, India switch text, live run started"
+Cohesion: 0.40
+Nodes (5): 2026-11-06: Part 4-C1, decisions on the ten calls, India switch text, live run started, Checks, on the final code, Decisions, Docs checked, Live run, real mode
+
+### Community 227 - "3. Principles"
+Cohesion: 0.40
+Nodes (5): 3.1 The seven principles from the brief, applied, 3.2 Design principles for this system, 3.3 The 4 px margin rule, narrowed, 3.4 Banned, in full, 3. Principles
+
+### Community 228 - "7. Motion"
+Cohesion: 0.40
+Nodes (5): 7.1 Tokens (added to `index.css` in FE-2), 7.2 Rules, 7.3 The patterns, 7.4 One global reduced-motion rule, 7. Motion
+
+### Community 229 - "8. Copy plan"
+Cohesion: 0.40
+Nodes (5): 8.1 Verified facts the copy may use, 8.2 Landing: headlines and calls to action, 8.3 Other pages, 8.4 The objections list (native `<details>`, § 7), 8. Copy plan
+
+### Community 230 - "available.test.ts"
+Cohesion: 0.40
+Nodes (3): code, GUARD, src
+
+### Community 231 - "test_number_formats"
+Cohesion: 0.67
+Nodes (4): _format(), A counter in one of the formats a contract uses. Any other format is not…, test_formats_and_values_that_cannot_be_rendered_are_refused(), test_number_formats()
+
+### Community 232 - "2026-11-09: Commit c26236b, keep the model weights in the image context (recorded 2026-11-10)"
+Cohesion: 0.50
+Nodes (4): 2026-11-09: Commit c26236b, keep the model weights in the image context (recorded 2026-11-10), Retroactive review of `c26236b`, Root cause and evidence, The change
+
+### Community 233 - "2026-12-07: Part 5-D1, the ML track mapped ahead of model v1"
+Cohesion: 0.50
+Nodes (4): 2026-12-07: Part 5-D1, the ML track mapped ahead of model v1, Processes, Reviews, Suggested commit
+
+### Community 234 - "11. Dependency requests"
+Cohesion: 0.50
+Nodes (4): 11.1 Fonts: self-host (decision D3, needs approval and a download), 11.2 Test runner (decision D4), 11.3 Lighthouse and axe-core, at FE-R, 11. Dependency requests
+
+### Community 235 - "1. Constraints and quality bars"
+Cohesion: 0.50
+Nodes (4): 1.1 Standing constraints for every FE part, 1.2 Checks every part runs before it stops, 1.3 Quality bars, measured at FE-R, 1. Constraints and quality bars
+
+### Community 236 - "4. Information architecture"
+Cohesion: 0.50
+Nodes (4): 4.1 Routes, 4.2 Navigation, 4.3 Route changes, 4. Information architecture
+
+### Community 237 - "sample_refusal"
+Cohesion: 0.67
+Nodes (3): Collection, Sample mode runs the stub, which takes only its own fixture text and its own…, sample_refusal()
+
 ## Ambiguous Edges - Review These
-- `upload_document` → `Fixed API Error Envelope`  [AMBIGUOUS]
+- `upload_document()` → `Fixed API Error Envelope`  [AMBIGUOUS]
   backend/app/api/routes.py · relation: conceptually_related_to
-- `Review Category Catalogue` → `Document Text in RAM`  [AMBIGUOUS]
+- `Catalogue` → `Document Text in RAM`  [AMBIGUOUS]
   backend/app/services/scope.py · relation: conceptually_related_to
 - `CUAD XACCT Unparsed-Title Review` → `Conservative Document-Level Holds`  [AMBIGUOUS]
   docs/ml/CUAD_XACCTTitleReview.md · relation: conceptually_related_to
 
 ## Knowledge Gaps
-- **510 isolated node(s):** `_BasicLimits`, `_IoCounters`, `clauseanchor-backend`, `Test the committed schema file is the schema`, `Api md` (+505 more)
+- **1185 isolated node(s):** `_BasicLimits`, `_IoCounters`, `clauseanchor-backend`, `$schema`, `title` (+1180 more)
   These have ≤1 connection - possible missing edges or undocumented components.
-- **31 thin communities (<3 nodes) omitted from report** — run `graphify query` to explore isolated nodes.
+- **32 thin communities (<3 nodes) omitted from report** — run `graphify query` to explore isolated nodes.
 
 ## Suggested Questions
 _Questions this graph is uniquely positioned to answer:_
 
-- **What is the exact relationship between `upload_document` and `Fixed API Error Envelope`?**
+- **What is the exact relationship between `upload_document()` and `Fixed API Error Envelope`?**
   _Edge tagged AMBIGUOUS (relation: conceptually_related_to) - confidence is low._
-- **What is the exact relationship between `Review Category Catalogue` and `Document Text in RAM`?**
+- **What is the exact relationship between `Catalogue` and `Document Text in RAM`?**
   _Edge tagged AMBIGUOUS (relation: conceptually_related_to) - confidence is low._
 - **What is the exact relationship between `CUAD XACCT Unparsed-Title Review` and `Conservative Document-Level Holds`?**
   _Edge tagged AMBIGUOUS (relation: conceptually_related_to) - confidence is low._
-- **Why does `ParsedDocument` connect `Document Parsing` to `Document Parsing`, `Document Parsing`, `Test Coverage`, `Document Parsing`, `Backend Services`, `Document Parsing`, `API Layer`, `Document Parsing`, `Document Parsing`, `Test Coverage`, `Document Parsing`, `Document Parsing`, `Document Parsing`, `Document Parsing`, `Backend Services`, `API Layer`, `Document Parsing`, `Backend Services`, `Document Parsing`?**
-  _High betweenness centrality (0.077) - this node is a cross-community bridge._
-- **Why does `Run Lock` connect `Test Coverage` to `CUAD Evaluation`, `CUAD Evaluation`, `Backend Services`, `CUAD Evaluation`, `Test Coverage`, `CUAD Evaluation`, `Test Coverage`, `CUAD Evaluation`, `Test Coverage`, `CUAD Evaluation`, `Test Coverage`, `Test Coverage`, `CUAD Evaluation`?**
-  _High betweenness centrality (0.050) - this node is a cross-community bridge._
-- **Why does `Application Store` connect `Document Parsing` to `Document Parsing`, `Backend Services`, `Backend Services`, `API Layer`, `API Layer`, `Data Storage`, `API Layer`, `API Layer`, `Document Parsing`, `API Layer`, `Backend Services`, `Backend Services`, `Data Storage`, `Data Storage`?**
-  _High betweenness centrality (0.032) - this node is a cross-community bridge._
-- **Are the 4 inferred relationships involving `Structure` (e.g. with `Test the parties lie inside the preamble and the rest of the tree is untouched` and `Without the party step`) actually correct?**
-  _`Structure` has 4 INFERRED edges - model-reasoned connections that need verification._
+- **Why does `require()` connect `require` to `require`, `canonical_sha256`, `CuadFeatureTargetTests`, `prepare_cuad_baseline.py`, `review_cuad_errors.py`, `atomic_json`, `ValueError`, `sample_epoch`, `parse_title`, `train_cuad.py`, `check_cuad_families.py`, `FitWindowDataset`, `propose_cuad_splits.py`, `validate_cuad_decoder.py`, `run_cuad_baseline.py`?**
+  _High betweenness centrality (0.066) - this node is a cross-community bridge._
+- **Why does `ParsedDocument` connect `ParsedDocument` to `parse_document`, `test_byte_flipped_files_give_a_parse_or_a_parse_error_and_leak_nothing`, `test_structure.py`, `Store`, `test_analysis_jobs.py`, `test_document_read.py`, `ParseError`, `pdf.py`, `test_parties.py`, `test_pdf.py`, `parsed_document`, `build_docx`, `test_parse_jobs.py`, `routes.py`, `TextAssembler`, `ErrorCode`, `test_store_analysis.py`, `test_docx.py`, `Settings`, `test_each_library_error_type_maps_to_malformed_file`, `backend/tests/test_contract.py`, `FakeCore`, `test_pdf_markers.py`, `LoopingDoc`, `require_session`, `test_store_jobs.py`, `sample_refusal`?**
+  _High betweenness centrality (0.045) - this node is a cross-community bridge._
+- **Why does `from_json()` connect `parse_document` to `test_candidate_analyzer.py`, `test_parse_jobs.py`, `ValueError`, `test_parties.py`, `ParsedDocument`?**
+  _High betweenness centrality (0.020) - this node is a cross-community bridge._
+- **Are the 36 inferred relationships involving `ParsedDocument` (e.g. with `TextAssembler` and `_Cell`) actually correct?**
+  _`ParsedDocument` has 36 INFERRED edges - model-reasoned connections that need verification._
