@@ -808,7 +808,7 @@ After 5-B1 was committed, Aryan decided that `parser_version` moves from 1.4.0 t
 
 ### 5-C: noted ahead of its start
 
-- 5-C2 wires rules into the real analyzer. The v0 model bundle records a digest of seven files in `ml/clauseanchor_core/`, `analyzer.py` among them, and the app refuses the bundle if one changes (`docs/ml/Pipeline.md` section 7). Settle how before 5-C2 edits the core.
+- Settled on 8 December 2026: the section 19 rules go in the backend, where the analysis adapter turns core results into the API's findings, and not in `ml/clauseanchor_core/`. The v0 model bundle records a digest of seven core files, and the app refuses the bundle if one changes (`docs/ml/Pipeline.md` section 7). So v0 keeps loading and 5-C does not wait for v1. 5-C1 first checks that the API's `rule_flags` field can be filled from the backend with no wire change.
 - 5-C4: `frontend/src/api/fixtures.ts` still stamps `parser_version` 1.4.0. The parser has been at 2.0.0 since 5-B. Fix it in that part.
 
 ### 5-D: model v1
@@ -818,7 +818,9 @@ Aryan owns the ML track. 5-D builds model v1 as v0 was built: a declared experim
 - [x] **5-D1** Clean up, without touching v0's evidence
   `chore(ml): map the pipeline and pin the training packages`
   `docs/ml/Pipeline.md` now lists every script from raw CUAD to an exported bundle, read from the code, with what v1 cannot reuse. No script could be removed: a v0 identity records a digest of each one. The part also removed 19 unused imports from the ML tests. `ml/requirements-data.in` is pinned, and `ml/requirements-train.txt` is new (`docs/ml/BuildLog.md`).
-- [ ] **5-D2** Declare the v1 experiment
+- [x] **5-D2** Declare the v1 experiment
+  `chore(ml): declare the v1 experiment before any training`
+  `docs/ml/V1_Experiment.md` and `ml/configs/cuad_v1_experiment.json` fix the two arms, the CPU gate, the selection and ship rules, calibration, deadlines, the new core files and how arm B loads DeBERTa's pickle weights. v1 stays candidate-only. A test fails when a catalogue question changes and has not been counted again. The longer question limit costs about 1 percent more windows, not the 25 percent the brief estimated.
 - [ ] **5-D3** Rebuild the inputs and smoke both arms on the laptop
 - [ ] **5-D4** The Kaggle notebook. Aryan then runs both arms
 - [ ] **5-D5** Select, calibrate, freeze, test once

@@ -1,0 +1,519 @@
+{
+  "version": "cuad-v1-experiment",
+  "declared_on_ist": "2026-12-08",
+  "changes": "A change after the first Kaggle training run starts is a dated amendment with its reason. Nothing changes after the official test is opened.",
+  "baseline_v0": {
+    "artifact_manifest_sha256": "ccf0c0b6e216685955e433cb6194ba2e40ccc85801b016a2a7fa026ef0ae57e8",
+    "checkpoint": "checkpoint-000022",
+    "dev_select": {
+      "documents": 39,
+      "gold_spans": 935,
+      "tp": 648,
+      "fp": 1874,
+      "fn": 287
+    },
+    "official_full_test": {
+      "documents": 102,
+      "families": 99,
+      "questions": 4182,
+      "tp": 1797,
+      "fp": 6377,
+      "fn": 846
+    },
+    "final_report_canonical_sha256": "83d670a3f90b41a5ba289112ee2465620a7617ba774689af0519ef95ed11cf6d",
+    "final_report_file_sha256": "cacbb59e92f5067996777a890d6dd54c4284b4e6bc07941f876244406b6ed9ce",
+    "final_report_location": "evidence/report.json in the model-v0 release archive"
+  },
+  "frozen_inputs": {
+    "split_freeze_canonical_sha256": "5533b024e64874588e877520191d0b22494f22f8ce59537fe9755f6d53df7b7f",
+    "family_manifest_v1_canonical_sha256": "7576938a012b45b30121887b6db7d9d9dd77e0886256a554c70085f3a8fc8dea",
+    "category_questions_canonical_sha256": "8381cd8b00a8f90a9f9f21032a3cadc35af784d804374e6ee774097fe54d4709",
+    "training_source_v0_canonical_sha256": "ae3423c4cacca8268a37eb8b123d74f00631438d6f9d92d30792b6a7896479ab"
+  },
+  "features": {
+    "max_seq_length": 512,
+    "max_question_tokens": 128,
+    "context_token_overlap": 128,
+    "max_answer_tokens": 256,
+    "context_tokens_per_window": "512 minus the question's real token count minus the special tokens of the pair"
+  },
+  "training": {
+    "source": "POLICY version 2 in ml/scripts/train_cuad.py, unchanged",
+    "seed": 42,
+    "epochs": 3,
+    "effective_batch": 16,
+    "learning_rate": 2e-05,
+    "warmup_ratio": 0.1,
+    "scheduler": "one_based_linear_warmup_then_linear_decay",
+    "weight_decay": 0.01,
+    "max_gradient_norm": 1.0,
+    "gradient_checkpointing": true,
+    "precision": "fp16 with bounded scale backoff on non-finite gradients, otherwise fail",
+    "early_stop_patience": 2,
+    "sampling": "the rule of sampling version 1 in ml/scripts/prepare_cuad_training_plan.py, applied by ml/v1 to each arm's own features (that script is fixed to 64 question tokens)",
+    "checkpoint_selection": "v0 rule unchanged: dev_select macro anchored span F1 after each epoch, decoded as v0's training evaluation decoded it (overlap suppression at IoU 0.8, top 50 a question), ties keep the earlier checkpoint",
+    "cannot_train": "an arm that cannot train in fp16 under the recovery rule counts as an unfinished run; another precision needs an amendment made before the first Kaggle run",
+    "smoke_precision": "the 5-D3 smoke of arm B runs on the laptop GPU in fp16, because an overflow does not show on the CPU",
+    "microbatch": "free, recorded in the run identity",
+    "learning_rate_sweep": false
+  },
+  "arms": {
+    "A": {
+      "repo_id": "FacebookAI/roberta-base",
+      "revision": "e2da8e2f811d1448a5b465c236feacd80ffbac7b",
+      "files": "ml/configs/cuad_training_source.json",
+      "asset_directory": "models/cuad_clean_backbone/roberta-base",
+      "special_tokens_in_pair": 4,
+      "attention": "sdpa",
+      "learning_rate": 2e-05
+    },
+    "B": {
+      "repo_id": "microsoft/deberta-v3-base",
+      "revision": "8ccc9b6f36199bec6961081d44eb72fb3f7353f3",
+      "files": {
+        "config.json": {
+          "size_bytes": 579,
+          "sha256": "649f6a1ec33c6bdd9a6486d5c66019d461139e54957073eafe9bbc2d34c75b0b"
+        },
+        "pytorch_model.bin": {
+          "size_bytes": 371146213,
+          "sha256": "691d48a2800b926a19e3051def466fc2cca4f59a15e42ce4a0cf7f1b380b5e33"
+        },
+        "spm.model": {
+          "size_bytes": 2464616,
+          "sha256": "c679fbf93643d19aab7ee10c0b99e460bdbc02fedf34b92b05af343b4af586fd"
+        },
+        "tokenizer_config.json": {
+          "size_bytes": 52,
+          "sha256": "3f3978e0c036f2c2588cac34a6047cbb0af0b0dc1814254e291028529805496d"
+        }
+      },
+      "asset_directory": "models/cuad_clean_backbone/deberta-v3-base",
+      "special_tokens_in_pair": 3,
+      "attention": "eager, because transformers 4.57.6 has no SDPA path for DeBERTa-v2",
+      "learning_rate": 2e-05,
+      "learning_rate_source": "deepset/deberta-v3-base-squad2 model card, extractive QA on SQuAD 2.0, read 2026-12-08",
+      "offsets": "move each context token's start past its leading whitespace, the same way in training targets and at inference",
+      "weights": [
+        "download only the four files above, at the pinned revision",
+        "check size and SHA-256 before anything opens a file",
+        "torch.load(map_location='cpu', weights_only=True) on torch 2.9.1, never a loader that unpickles",
+        "require a mapping of names to tensors, cast floating tensors to float32",
+        "require every encoder tensor under deberta.; drop keys under lm_predictions. and mask_predictions. (pretraining heads); drop deberta.embeddings.position_ids only if it equals the model's own buffer; refuse the file for any other key",
+        "new two-output QA head under torch.manual_seed(42)",
+        "the trained model leaves training only as model.safetensors: no pickle enters a bundle or a release"
+      ]
+    }
+  },
+  "windows_by_partition": {
+    "counted_on": "2026-12-08",
+    "limits": {
+      "v0": 64,
+      "A": 128,
+      "B": 128
+    },
+    "partitions": {
+      "fit": {
+        "v0": 489653,
+        "A": 494745,
+        "B": 392469
+      },
+      "dev_select": {
+        "v0": 45748,
+        "A": 46217,
+        "B": 37625
+      },
+      "dev_cal": {
+        "v0": 68405,
+        "A": 69097,
+        "B": 56527
+      },
+      "dev_policy": {
+        "v0": 54622,
+        "A": 55191,
+        "B": 48347
+      }
+    }
+  },
+  "questions": [
+    {
+      "category_id": "cuad.document_name",
+      "question_sha256": "b259c912160918901b5cfb9a9a731fe0a9f412ac4e73a2b392733b787a80d1d7",
+      "roberta_tokens": 32,
+      "deberta_tokens": 31
+    },
+    {
+      "category_id": "cuad.parties",
+      "question_sha256": "dd6118890465b681582db69df2f30d14d3c4a4337c3696fe8ed8c9c59ccebd9c",
+      "roberta_tokens": 36,
+      "deberta_tokens": 35
+    },
+    {
+      "category_id": "cuad.agreement_date",
+      "question_sha256": "dfaec905455a739437c3df7c45afa848feacbf5e5f7f9f409317e2a758af474c",
+      "roberta_tokens": 33,
+      "deberta_tokens": 31
+    },
+    {
+      "category_id": "cuad.effective_date",
+      "question_sha256": "c6109663edb8596524325ceb0734539a343d780715664b2b0fb4b18510867b61",
+      "roberta_tokens": 35,
+      "deberta_tokens": 33
+    },
+    {
+      "category_id": "cuad.expiration_date",
+      "question_sha256": "1ab3e04246d94c310cbe7b5332422f8931fb9a00bcf6ba70019f4cc3a688b87b",
+      "roberta_tokens": 39,
+      "deberta_tokens": 39
+    },
+    {
+      "category_id": "cuad.renewal_term",
+      "question_sha256": "564808d9a70e5fd93429ad638c506b52359347090491cff464bcb7349f3c508b",
+      "roberta_tokens": 51,
+      "deberta_tokens": 50
+    },
+    {
+      "category_id": "cuad.notice_period_renewal",
+      "question_sha256": "4fc0414f6243ad7e13b0ecd3155e86839be3d3edd6206c90381f605dc4e41dbd",
+      "roberta_tokens": 42,
+      "deberta_tokens": 39
+    },
+    {
+      "category_id": "cuad.governing_law",
+      "question_sha256": "83b35625280d80394b98b3edeaaa8d11e5995394be91f6b6b35d2ac4eca607dd",
+      "roberta_tokens": 42,
+      "deberta_tokens": 42
+    },
+    {
+      "category_id": "cuad.most_favored_nation",
+      "question_sha256": "fd90a07a8197ca69edde0a35366b27c1fcefa4b6ba0502c0fc092b26f3005ddc",
+      "roberta_tokens": 79,
+      "deberta_tokens": 79
+    },
+    {
+      "category_id": "cuad.non_compete",
+      "question_sha256": "09badc5379b041f1bfca54b335e1364fe1f0577b0b354194b5901ebb70311a8c",
+      "roberta_tokens": 58,
+      "deberta_tokens": 56
+    },
+    {
+      "category_id": "cuad.exclusivity",
+      "question_sha256": "c24606e8ec291449dfbea1095584daf5bb326af4c469158d2519173749ad25f6",
+      "roberta_tokens": 106,
+      "deberta_tokens": 102
+    },
+    {
+      "category_id": "cuad.no_solicit_customers",
+      "question_sha256": "8028018d5c30059c17930c65c0ee7d5cb095c24e60b7faaf6bf86ecac0447321",
+      "roberta_tokens": 61,
+      "deberta_tokens": 61
+    },
+    {
+      "category_id": "cuad.competitive_restriction_exception",
+      "question_sha256": "63742499dfa27b14cd9d9058503800b157c9fa582e48727b7cfdea9e2fbee8de",
+      "roberta_tokens": 56,
+      "deberta_tokens": 56
+    },
+    {
+      "category_id": "cuad.no_solicit_employees",
+      "question_sha256": "b506a7ae7728e200bcedc7335c97e64d4fbc36613c51d40f07ac445e49a50681",
+      "roberta_tokens": 69,
+      "deberta_tokens": 67
+    },
+    {
+      "category_id": "cuad.non_disparagement",
+      "question_sha256": "956c900f04b94458ca0f4fff7fa1dc7daecf03c976d7bcface6297d4e181f13c",
+      "roberta_tokens": 45,
+      "deberta_tokens": 43
+    },
+    {
+      "category_id": "cuad.termination_for_convenience",
+      "question_sha256": "265ae39b2860b872c9fdd2928bf8d86cf3711b3509a6a6ba5cce55134f1f59bd",
+      "roberta_tokens": 56,
+      "deberta_tokens": 52
+    },
+    {
+      "category_id": "cuad.rofr_rofo_rofn",
+      "question_sha256": "2fc4a1d8025a6f9746015fcf67c49e62e3e5c1a54bd745a922f031fca83b7438",
+      "roberta_tokens": 78,
+      "deberta_tokens": 75
+    },
+    {
+      "category_id": "cuad.change_of_control",
+      "question_sha256": "bb531f04dc6c0c777619f0d4c88bd76b766004e47c2d83bd1664022f329ba78c",
+      "roberta_tokens": 83,
+      "deberta_tokens": 80
+    },
+    {
+      "category_id": "cuad.anti_assignment",
+      "question_sha256": "6af3be74a1b0314545ca1ffcc59717126d1e10e22dbd6548c4c638cceac0104e",
+      "roberta_tokens": 47,
+      "deberta_tokens": 46
+    },
+    {
+      "category_id": "cuad.revenue_profit_sharing",
+      "question_sha256": "df7dd26d21eba1a737dba10913f966971ea6b712733ca0d8263c50bec4b3456e",
+      "roberta_tokens": 54,
+      "deberta_tokens": 51
+    },
+    {
+      "category_id": "cuad.price_restrictions",
+      "question_sha256": "abe17678481514201c4a0674912d5cfc1b37aad82eb0b8e2fea33a023a1d1aee",
+      "roberta_tokens": 54,
+      "deberta_tokens": 51
+    },
+    {
+      "category_id": "cuad.minimum_commitment",
+      "question_sha256": "4d0e04784819c967da2d2e78cde931f32b359f8936ff4e7d4f032b6bbe04d15f",
+      "roberta_tokens": 56,
+      "deberta_tokens": 54
+    },
+    {
+      "category_id": "cuad.volume_restriction",
+      "question_sha256": "6287117a7e889f940198603bc333cc182ab63af9c01dfbefd31a8235f82247a2",
+      "roberta_tokens": 55,
+      "deberta_tokens": 53
+    },
+    {
+      "category_id": "cuad.ip_ownership_assignment",
+      "question_sha256": "1a139edcc8609eae1d9b200143cb4b6f836ea797c376b8094a1d8c8deb8151dd",
+      "roberta_tokens": 61,
+      "deberta_tokens": 57
+    },
+    {
+      "category_id": "cuad.joint_ip_ownership",
+      "question_sha256": "642f7369f1d350a1d8333f4aaf300d0a3993f6897dbb0b0e1924b2f993034833",
+      "roberta_tokens": 51,
+      "deberta_tokens": 49
+    },
+    {
+      "category_id": "cuad.license_grant",
+      "question_sha256": "c54de6f10d19004066868385df6efbbd0732748493b39d7a2c247bb69f686b2c",
+      "roberta_tokens": 42,
+      "deberta_tokens": 40
+    },
+    {
+      "category_id": "cuad.non_transferable_license",
+      "question_sha256": "79079d8d472309459674701eabdcb64ed978f05432ca9194aff26215b803dc53",
+      "roberta_tokens": 50,
+      "deberta_tokens": 49
+    },
+    {
+      "category_id": "cuad.affiliate_license_licensor",
+      "question_sha256": "df0469365f0fafa82d8d18ccb97e9a1ef0e04c223ad89edda6bfc260429d6b03",
+      "roberta_tokens": 57,
+      "deberta_tokens": 52
+    },
+    {
+      "category_id": "cuad.affiliate_license_licensee",
+      "question_sha256": "ac7b840da3db324b19169093b925c3790efc74b07ab43ac332623fec7a076720",
+      "roberta_tokens": 60,
+      "deberta_tokens": 57
+    },
+    {
+      "category_id": "cuad.unlimited_license",
+      "question_sha256": "8ade44a3e563223058edef3bbd7c48626ef394f7be7360dcfb4320df21599107",
+      "roberta_tokens": 65,
+      "deberta_tokens": 59
+    },
+    {
+      "category_id": "cuad.irrevocable_perpetual_license",
+      "question_sha256": "c8bfe35e81c1d0b095aa8de8f1b07903ada52f332a8aaa5d6f5d362a5bb64676",
+      "roberta_tokens": 50,
+      "deberta_tokens": 44
+    },
+    {
+      "category_id": "cuad.source_code_escrow",
+      "question_sha256": "71f1b40553e5f01bffe20215f2ee84513ba2203d0cdfe89f5d44014c9151b0f5",
+      "roberta_tokens": 73,
+      "deberta_tokens": 68
+    },
+    {
+      "category_id": "cuad.post_termination_services",
+      "question_sha256": "3e3c09ba2b2444b67b89969b51e1cb2d464f92c44e4f17685d615c8e134d600f",
+      "roberta_tokens": 70,
+      "deberta_tokens": 70
+    },
+    {
+      "category_id": "cuad.audit_rights",
+      "question_sha256": "f0100810686e0347cf9469d61b21d5007fb3da669b2799969cca7f3793edfe5c",
+      "roberta_tokens": 56,
+      "deberta_tokens": 52
+    },
+    {
+      "category_id": "cuad.uncapped_liability",
+      "question_sha256": "80113be0dc5e35a5877df23273ab24cdc9ac210cf9c8971e0a087b7adfc31d3c",
+      "roberta_tokens": 71,
+      "deberta_tokens": 67
+    },
+    {
+      "category_id": "cuad.cap_on_liability",
+      "question_sha256": "66b8a0e332e578e9189c4ca155a0a48608dac63ba397ed0caed204081a09a5dd",
+      "roberta_tokens": 65,
+      "deberta_tokens": 61
+    },
+    {
+      "category_id": "cuad.liquidated_damages",
+      "question_sha256": "eb8c9e84c69f3b7e8aa418144ace167e7e8e23873d593a4a0699f6beb5009661",
+      "roberta_tokens": 58,
+      "deberta_tokens": 56
+    },
+    {
+      "category_id": "cuad.warranty_duration",
+      "question_sha256": "ce985d4958b9f2fc2b37a8ed7364214cfbb6921e0909168a8f5b02bd94d599c3",
+      "roberta_tokens": 54,
+      "deberta_tokens": 51
+    },
+    {
+      "category_id": "cuad.insurance",
+      "question_sha256": "a2193230363dce1674c167d93b814428feb74fa8d00d2e263407eefce377e338",
+      "roberta_tokens": 48,
+      "deberta_tokens": 46
+    },
+    {
+      "category_id": "cuad.covenant_not_to_sue",
+      "question_sha256": "77401c3629acc0048336d7d8b192d48c6641a113e7d7948e8860a76a6b08572b",
+      "roberta_tokens": 66,
+      "deberta_tokens": 63
+    },
+    {
+      "category_id": "cuad.third_party_beneficiary",
+      "question_sha256": "00f42f219803699cc8626353e76f7b8f60e8c34ef0ed876cc3b11bf39c93336e",
+      "roberta_tokens": 62,
+      "deberta_tokens": 61
+    },
+    {
+      "category_id": "in.arbitration",
+      "question_sha256": "12a5f8d88d51854e6f681f0fec0c14e683253ff69a95f507b0fa92d4dff1e471",
+      "roberta_tokens": 8,
+      "deberta_tokens": 8
+    },
+    {
+      "category_id": "in.seat_venue",
+      "question_sha256": "55a6c0d71095b6cad94b33e7c3fcaf9258adea1b7fe70598503ca0d21a04d216",
+      "roberta_tokens": 10,
+      "deberta_tokens": 10
+    },
+    {
+      "category_id": "in.stamping_registration",
+      "question_sha256": "412caf8054c639c42da44aaa59ceeef8edd6ee8853e8b198b99276d1cfd6f586",
+      "roberta_tokens": 11,
+      "deberta_tokens": 10
+    },
+    {
+      "category_id": "in.forum_selection",
+      "question_sha256": "61354bd29752fa8c2ee9b13f177c42c4d09bfffa01cfbd42cb275aec54315f33",
+      "roberta_tokens": 11,
+      "deberta_tokens": 11
+    },
+    {
+      "category_id": "in.dispute_escalation",
+      "question_sha256": "51144c68150018d7ecbf98c0d371913cc60f9338a93e0ef35a8182bd491f755c",
+      "roberta_tokens": 14,
+      "deberta_tokens": 14
+    }
+  ],
+  "cpu_gate": {
+    "ratio_to_v0_at_most": 1.5,
+    "machine": "the project laptop, CPU only, batch size 1",
+    "partition": "dev_select",
+    "document_rule": "sort documents by (characters, group_id) and take index n // 2",
+    "document_group_id": "cuad-exact-v1:5646e143bcc5010dd18ac9b53219594ef7a562c4bd6547a0eb594d855ca10cd3",
+    "document_context_sha256": [
+      "07848e3706709597a01cdad14d2ad9269a5840e7364fb8ff62dc03ba75d9203f"
+    ],
+    "document_characters": 37211,
+    "categories": [
+      "cuad.document_name",
+      "cuad.governing_law",
+      "cuad.cap_on_liability"
+    ],
+    "runs": "one untimed warm run, then the median of three timed analyze calls with all three categories",
+    "recorded_not_gated": "peak memory, window counts, thread count, and the same timing with torch limited to 2 threads (the Azure replica has 2 vCPU)",
+    "baseline_timing": "v0 is timed in the same session as the arms it is compared with",
+    "first_check": "5-D3, with each arm's smoke bundle: an arm over the ratio is not trained",
+    "second_check": "start of 5-D5, with each trained bundle: an arm over the ratio is not eligible"
+  },
+  "selection": {
+    "partition": "dev_select",
+    "candidates": "exact dedup, margin above 0, greedy disjoint, no cap, from each arm's selected checkpoint",
+    "matching": "match_counts in ml/scripts/cuad_development.py, unchanged: unique gold spans, one-to-one maximum total character IoU, counted at 0.5 or more",
+    "eligible": "run finished, both CPU checks passed, and false highlights within the limit",
+    "false_highlights_at_most": 2061,
+    "false_highlights_limit_rule": "floor(1.10 x v0's 1874) on the same 39 documents",
+    "metric": "micro F1 = 2 tp / (2 tp + fp + fn)",
+    "winner": "highest metric among eligible arms",
+    "tie": "difference of 0.005 or less: the arm with the lower time in the second CPU check",
+    "none_eligible": "no v1: the official test stays closed and the negative result is published"
+  },
+  "calibration": {
+    "partition": "dev_cal",
+    "method_and_reliability": "unchanged from ml/configs/cuad_calibration_v1.json",
+    "method_canonical_sha256": "3dbbe16d27ed2ca4e3c74bfe3673aea2377157072a54877ea3b410f99887b59b",
+    "reliability_canonical_sha256": "de0b886afff3aa6a283e90f357af6474c55efe3dd4c416b2ce447be3cd42599c",
+    "eligibility": "all_windows_processed_question_not_truncated_and_no_selected_boundary_review_candidate",
+    "label": "candidate_has_any_same_category_unique_gold_with_character_iou_at_least_0.5",
+    "effect": "published only: v1 confidence is null whether the gate passes or fails"
+  },
+  "operating_policy": {
+    "partition": "dev_policy",
+    "policy": "v0's candidate-only policy: review_candidate, confidence null, no accepted findings, no absence",
+    "threshold_search": false
+  },
+  "test": {
+    "runs": "once, after selection, calibration and policy are frozen; a resume only finishes the same frozen run",
+    "frozen_before": "bundle manifest SHA-256, hashes of the v1 core files and ml/v1, hash of this config, and the selection, calibration and policy reports",
+    "after_first_question": "nothing that can change a prediction or a score changes; a run that cannot finish is reported as incomplete and v1 does not ship",
+    "scored": "the v1 analyzer on the original test text, one category per call, no window limit",
+    "authors_reference_path": false,
+    "reported": [
+      "full official test, 102 documents",
+      "known-overlap sensitivity set, 93 documents",
+      "v0 and v1 side by side, with bootstrap intervals at seed 20261029",
+      "per-category change for the 11 categories whose questions v0 cut, descriptive and gating nothing"
+    ]
+  },
+  "ship": {
+    "data": "full official test",
+    "micro_f1_above": "3594/10817, v0's exact value (33.22548 percent)",
+    "false_highlights_at_most": 6377,
+    "otherwise": "v1 is recorded as a negative result and v0 stays",
+    "interval": {
+      "what": "micro F1 of v1 minus micro F1 of v0",
+      "unit": "whole frozen contract family, the same draw for both models",
+      "families": 99,
+      "v0_counts": "results.full_official_test.frozen_candidate_pipeline_anchored.per_family in v0's final report",
+      "method": "families sorted by id, numpy.random.default_rng(20261029), 2000 draws of 99, percentile 2.5 and 97.5",
+      "requires": "the same 99 family ids and the same gold count in each family as v0",
+      "effect": "wording only: if the lower end is 0 or below, README and the Accuracy page say the gain is within sampling noise"
+    }
+  },
+  "deadlines_ist": {
+    "calibration": "2026-12-22T23:59:59+05:30",
+    "operating_policy": "2026-12-23T23:59:59+05:30",
+    "official_test": "2026-12-31T23:59:59+05:30",
+    "missed_calibration": "recorded as not assessed; confidence is null either way",
+    "missed_policy": "the candidate-only policy above applies",
+    "missed_test": "no v1 ships under this declaration; a new date needs a dated amendment made before any test access"
+  },
+  "compute": {
+    "kaggle": "training (one arm per notebook version), selection scoring, calibration, policy and the test, with resumable per-question records",
+    "laptop": "the 5-D3 smoke runs, both CPU checks, hash checks, metrics recomputed from saved candidates, and docs",
+    "kaggle_requirements": [
+      "Python 3.12",
+      "one GPU type for the whole of an arm's run, because a resume on another type is refused",
+      "the run stops itself before the session limit and hands its checkpoint to the next session with hashes checked"
+    ]
+  },
+  "code": {
+    "new_core_files": [
+      "ml/clauseanchor_core/analyzer_v1.py",
+      "ml/clauseanchor_core/_inference_v1.py",
+      "ml/clauseanchor_core/artifacts_v1.py"
+    ],
+    "bundle_format": "clauseanchor-candidate-only-v1",
+    "pipeline_folder": "ml/v1",
+    "required_in_5_d3": "a test that the v1 feature path and the v1 analyzer keep every token of every catalogue question",
+    "do_not_edit": "the seven v0 core files, every file in ml/scripts, and every v0 config, report, identity and doc"
+  }
+}

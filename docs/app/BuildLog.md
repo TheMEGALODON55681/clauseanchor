@@ -6522,3 +6522,58 @@ Start of Phase 5-D from `.handoff/5-D_model_v1_prompt.md`, at `76dc60f`. The wor
 ### Suggested commit
 
 `chore(ml): map the pipeline and pin the training packages`
+
+
+## 2026-12-08: Part 5-D2, model v1 declared
+
+From `.handoff/5-D_model_v1_prompt.md`, part 5-D2, at `d05f641`. The work is in `ml/` and `docs/ml/`; the full record is in `docs/ml/BuildLog.md`. No file under `backend/` or `frontend/` changed.
+
+- `docs/ml/V1_Experiment.md` and `ml/configs/cuad_v1_experiment.json` declare v1 before any training, with `ml/tests/test_v1_experiment.py`.
+- 5-C is amended (local brief, dated 8 December): the section 19 rules go in the backend, not in the core, so v0 keeps loading and 5-C does not wait for v1.
+- Corrected: the longer question limit costs about 1 percent more windows, not the 25 percent the brief estimated.
+
+### Plan review over 5-D2 to 5-D6
+
+`/gstack-plan-eng-review`, with its upgrade, checkpoint-commit and telemetry prompts skipped. Aryan decided:
+
+1. v1 stays candidate-only, and its test has no authors' reference path.
+2. The CPU gate runs on a fixed `dev_select` document in 5-D3, and again on the trained bundles before selection.
+3. An arm must be eligible (finished, inside the CPU gate and the highlight limit) before its score counts.
+4. The ship rule stays a point comparison. A paired family interval changes the wording only. The review and the outside reviewer both preferred requiring the interval above zero.
+5. Every 5-D5 model run happens on Kaggle.
+6. The question-length test records counts, so it works without tokenizer files.
+
+Already there and reused: v0's splits, sampling rule, training values, scorer, calibration method, candidate pool functions and the per-family counts in its release report. Built new because v0's code is pinned to 64 tokens and RoBERTa: features, training, analyzer, bundle check, export.
+
+Not in v1: confidence in the app, the authors' scoring path, a hashed lock of transitive packages.
+
+Failure modes to watch: DeBERTa overflowing in FP16 (smoked on the GPU in 5-D3, fails loudly); a Kaggle session ending mid-run (the notebook stops early and resumes with hashes checked); an exported tokenizer that differs from the pinned files (compared in 5-D3); the backend not knowing the v1 bundle format (5-D6). None is silent.
+
+Left for later parts: 5-D6 needs a backend change that picks the analyzer by bundle format, new packaging scripts and a named exception for `.github/`. The 5-D brief still carries the wording the review replaced.
+
+### Checks
+
+| Check | Result |
+|---|---|
+| `ruff format --check`, `ruff check` | Clean |
+| Backend `pytest`, Windows | 2164 passed, 27 skipped |
+| ML `unittest`, Linux | 604 run, 74 skipped, 0 failures |
+| ML `pytest`, Linux | 532 passed, 91 skipped |
+| v0 bundle against the core in the working tree | Verified |
+
+### Reviews
+
+- ponytail-review: nothing to cut.
+- Five seats (Contrarian, first-principles ML engineer, Statistician, SRE, Maintainer), read in turn, two rounds. Round 1 led to: the named scorer, the contents of the test freeze and the rule after the first test question, the interval wording rule, per-category figures marked descriptive, arm B smoked on the GPU, an FP16 failure counted as an unfinished run, v0 timed in the same session, a 2-thread timing, and the corrected sampling and epoch-rule wording. Round 2 found nothing new. The Contrarian's idea of running v0's weights at 128 tokens with no training was not added: v0's bundle check fixes 64, and it would be a third arm.
+- Codex on the plan: eleven points. Taken: the second CPU check, exact counts in the ship rule, the bootstrap inputs pinned, the Kaggle resume requirements, checkpoint selection stated.
+- Codex on the part diff: three points. The test set has been read before (already stated in the declaration; it cannot be fixed). The pickle key rule was open-ended (fixed). The length test checks recorded counts, not v1 code (5-D3 now has to add that test).
+
+### Processes
+
+- Servers 0, browsers 0. The distro rebuilt the splits, counted windows and ran the ML suite twice, then stopped through `wsl --terminate Ubuntu-24.04`. One search script in it was stopped as too slow.
+- New under `/root/ca`: `split-5d2-src`, `split-5d2` (rebuilt splits and tokenizer copies), `ml-5d2`, `ml-5d2-r2` and their logs. Nothing was deleted.
+- Git was read-only on this repository. A copy of `.git` under `/root/ca` was cloned for the test copies.
+
+### Suggested commit
+
+`chore(ml): declare the v1 experiment before any training`

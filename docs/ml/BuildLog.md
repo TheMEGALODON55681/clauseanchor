@@ -107,3 +107,35 @@ Results:
 - Left for Aryan: nothing refers to `ml/requirements.txt` (three comment lines) or `ml/notebooks/00_environment_check.ipynb`. Neither was deleted.
 - Limitations: the cu126 build was not installed. A CPU build of torch 2.9.1 stood in for it, and the index lists `2.9.1+cu126`. Kaggle's Python version is not checked yet, and the scripts need 3.12. No data or training step ran. The ML suite did not run on Windows.
 - Exact next action: 5-D2 declares the v1 experiment before any training.
+
+## 2026-12-08: Part 5-D2, declare model v1
+
+- Goal: write down the v1 experiment before any training. Brief: `.handoff/5-D_model_v1_prompt.md`, part 5-D2.
+- Starting commit: `d05f641`, the 5-D1 commit.
+
+Removed after 5-D1: Aryan deleted `ml/requirements.txt` and `ml/notebooks/00_environment_check.ipynb` in `d05f641`, the commit that carries 5-D1, so the "Neither was deleted" line above held only until then. `requirements.txt` held three comment lines. The notebook was the Phase 1 Colab check of the core package. Nothing in the repository referred to either file.
+
+What changed:
+
+- `V1_Experiment.md` and `ml/configs/cuad_v1_experiment.json` are new. They declare the two arms, the CPU gate, the selection and ship rules, calibration, the deadlines, the new core files and how arm B loads DeBERTa's pickle weights.
+- `ml/tests/test_v1_experiment.py` is new. Without any model file it fails when a catalogue question is added or changed, or when a file the declaration points at changes. With the tokenizers on disk it counts the tokens again.
+- Nothing was trained, and no v0 file, core file or script changed.
+
+Decided in the plan review, where the brief left a gap or asked for more than v1 needs: v1 confidence stays null whatever calibration says; the test is scored only on the app's analyzer; the CPU gate runs before and after training on a fixed `dev_select` document; an arm must be eligible before its score counts; the ship rule uses exact counts and reports a paired family interval; every 5-D5 model run happens on Kaggle.
+
+Environment and commands: WSL2 Ubuntu 24.04, Python 3.12.3, as root, in copies under `/root/ca`. To count windows, the unchanged v0 scripts rebuilt the frozen splits in one copy (`download_cuad_official.py`, `audit_cuad_categories.py`, the two reviews, the family check, `prepare_cuad_pool.py`, `propose_cuad_splits.py`, `freeze_cuad_splits.py`). Aryan approved the two downloads: the authors' `data.zip` (18,309,308 bytes) and `category_descriptions.csv` (8,987 bytes). The v0 window counts for `dev_select`, `dev_cal` and `dev_policy` came out as v0 recorded them: 45,748, 68,405 and 54,622.
+
+Data and config revisions: `FacebookAI/roberta-base` at `e2da8e2f811d1448a5b465c236feacd80ffbac7b`, `microsoft/deberta-v3-base` at `8ccc9b6f36199bec6961081d44eb72fb3f7353f3`, CUAD authors' repository at `67faa0e6023b04fcaae6cc09497ab00e5d63a2a2`. v0's final report in the release archive on the laptop has the canonical SHA-256 that `CUAD_FinalEvaluation.md` records.
+
+Results:
+
+| Check | Result |
+|---|---|
+| `unittest`, Linux, fresh copy | 604 run, 74 skipped, 0 failures |
+| `pytest`, Linux | 532 passed, 91 skipped |
+| The new tests with both tokenizers on disk | 4 passed. With one word of one question changed, 2 failed |
+| v0 bundle against the core in the working tree | Verified |
+
+- Reviews of the diff: the five-seat review added the named scorer, what the test freeze holds, v0 timed in the same session, the 2-thread timing and arm B's GPU smoke. A second reviewer led to the fixed rule for which pickle keys load and to the 5-D3 test of the v1 question path. The suite ran again afterwards on a new copy, with the same counts.
+- Limitations: no arm has run. DeBERTa's CPU time, its encoder tensor names, its behaviour in FP16 and Kaggle's Python version are all unchecked. The ML suite did not run on Windows; the new test file did.
+- Exact next action: 5-D3 rebuilds the inputs, smokes both arms and runs the first CPU check.
