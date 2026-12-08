@@ -2,6 +2,20 @@
   "version": "cuad-v1-experiment",
   "declared_on_ist": "2026-12-08",
   "changes": "A change after the first Kaggle training run starts is a dated amendment with its reason. Nothing changes after the official test is opened.",
+  "amendments": [
+    {
+      "date_ist": "2026-12-08",
+      "part": "5-D3, before any training",
+      "changes": "arms.B.offsets gains four rules beside the declared one; the coverage check no longer expects a token for a character the normalizer deletes",
+      "reason": "the pinned DeBERTa-v3 tokenizer deletes control and zero-width characters and joins accent marks to their letter, which leaves them outside every token; a deleted control character at the start of a text moves every later offset one character early"
+    },
+    {
+      "date_ist": "2026-12-08",
+      "part": "5-D3, before any training",
+      "changes": "arms.B.weights also drops deberta.embeddings.position_embeddings.weight, only because the pinned config sets position_biased_input to false",
+      "reason": "the published pytorch_model.bin holds that 512 by 768 table although the model has no weight of that name, so the declared rule refused the file"
+    }
+  ],
   "baseline_v0": {
     "artifact_manifest_sha256": "ccf0c0b6e216685955e433cb6194ba2e40ccc85801b016a2a7fa026ef0ae57e8",
     "checkpoint": "checkpoint-000022",
@@ -93,13 +107,13 @@
       "attention": "eager, because transformers 4.57.6 has no SDPA path for DeBERTa-v2",
       "learning_rate": 2e-05,
       "learning_rate_source": "deepset/deberta-v3-base-squad2 model card, extractive QA on SQuAD 2.0, read 2026-12-08",
-      "offsets": "move each context token's start past its leading whitespace, the same way in training targets and at inference",
+      "offsets": "the same in training targets and at inference: move each context token's start past its leading whitespace; give a token the characters outside every token right after it; count a character the normalizer deletes as space where no token reaches it; hand the tokenizer plain spaces, one for one, for the run of whitespace and deleted characters that opens a text and for every wide or no-break space",
       "weights": [
         "download only the four files above, at the pinned revision",
         "check size and SHA-256 before anything opens a file",
         "torch.load(map_location='cpu', weights_only=True) on torch 2.9.1, never a loader that unpickles",
         "require a mapping of names to tensors, cast floating tensors to float32",
-        "require every encoder tensor under deberta.; drop keys under lm_predictions. and mask_predictions. (pretraining heads); drop deberta.embeddings.position_ids only if it equals the model's own buffer; refuse the file for any other key",
+        "require every encoder tensor under deberta.; drop keys under lm_predictions. and mask_predictions. (pretraining heads); drop deberta.embeddings.position_ids only if it equals the model's own buffer; drop deberta.embeddings.position_embeddings.weight when the config sets position_biased_input to false, which leaves the model no such weight; refuse the file for any other key",
         "new two-output QA head under torch.manual_seed(42)",
         "the trained model leaves training only as model.safetensors: no pickle enters a bundle or a release"
       ]

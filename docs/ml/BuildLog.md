@@ -139,3 +139,86 @@ Results:
 - Reviews of the diff: the five-seat review added the named scorer, what the test freeze holds, v0 timed in the same session, the 2-thread timing and arm B's GPU smoke. A second reviewer led to the fixed rule for which pickle keys load and to the 5-D3 test of the v1 question path. The suite ran again afterwards on a new copy, with the same counts.
 - Limitations: no arm has run. DeBERTa's CPU time, its encoder tensor names, its behaviour in FP16 and Kaggle's Python version are all unchecked. The ML suite did not run on Windows; the new test file did.
 - Exact next action: 5-D3 rebuilds the inputs, smokes both arms and runs the first CPU check.
+
+## 2026-12-08: Part 5-D3, rebuild the inputs, smoke both arms, first CPU gate
+
+- Goal: rebuild the ignored inputs, write the v1 code, run both arms for 10 updates and run the first CPU gate. Brief: `.handoff/5-D_model_v1_prompt.md`, part 5-D3. Declaration: `V1_Experiment.md`.
+- Starting commit: `035705c`, the 5-D2 commit.
+- Environment: WSL2 Ubuntu 24.04, Python 3.12.3, as root, in a copy of the tree under `/root/ca/ml-5d3`. Training venv: `torch==2.9.1+cu126` on the laptop's RTX 3050 (6 GB). Tests and the CPU gate: the 5-A venv with `torch==2.9.1+cpu`.
+
+**Result: arm A passes the CPU gate and goes to training. Arm B fails it and is not trained.**
+
+Rebuilt inputs. The unchanged v0 scripts rebuilt the frozen splits from `data/raw/cuad`, and every digest they require matched. Both pinned backbones were downloaded and checked by size and SHA-256. A check script then rebuilt v0's features and training plan with v0's own functions, one document group at a time:
+
+| Artifact | v0 recorded | Rebuilt |
+|---|---|---|
+| Feature manifest | `c0fa3a88ba60064fb5ed1b7099473922e7c436174f944ea9371f808bd67b6818` | The same |
+| Training plan | `fed73595ab8bd2c752ebce67dd912d28226b1a42ff619509100a2fa1a86ba7cf` | The same |
+| Windows in each epoch | 18,519 | 18,519 |
+
+v0's identity names Python 3.12.14 and the distro has 3.12.3, so the check wrote v0's version into the identity. The manifest covers the size and SHA-256 of every feature file, so the match shows the same bytes.
+
+What changed:
+
+- `analyzer_v1.py`, `_inference_v1.py` and `artifacts_v1.py` are new in `ml/clauseanchor_core/`. The seven v0 files are untouched.
+- `ml/v1/` is new: assets, features, training, scoring, export, the smoke run and the CPU gate. It imports v0's sampler, loss, overflow recovery, checkpoints, evaluation and matching, and edits nothing in `ml/scripts/`.
+- `ml/tests/test_v1_features.py` is new. The v1 feature code and analyzer keep every token of every catalogue question, for both arms.
+- `V1_Experiment.md` and the config carry two amendments, both about arm B and both made before any training: the offset rules and one DeBERTa weight name.
+
+Arm B's tokenizer and weights:
+
+- The declared weight rule refused the real file. It holds 210 tensors: 198 encoder weights, 11 pretraining heads and one position table the model has no slot for. All are FP16, and no `position_ids` is stored.
+- A control character at the start of a text moved every later offset one character early, with no error. After the fix, a scan of assigned code points one at a time and 300,000 random strings of awkward characters found no shifted offset. 83 of those strings are refused: each puts an accent mark after invisible characters, with no letter to join.
+- Unknown tokens: 83 in `fit`, 9 in `dev_select`, 2 in `dev_cal`, 48 in `dev_policy`. Arm A has none.
+- Both exported `tokenizer.json` files give the same ids and offsets as the pinned files on all four partitions, with neither `sentencepiece` nor `protobuf` installed.
+- Window counts match the declared table for both arms.
+
+Smoke runs, on three small `fit` documents and 20 questions of one small `dev_select` document. Each run built features, trained 5 updates, saved, resumed in the same process for 5 more, evaluated, exported a bundle and loaded it on the CPU. The analyzer's candidates equalled the ones scored from the features in all 20 categories.
+
+| | Arm A | Arm B |
+|---|---|---|
+| Updates at effective batch 2, FP16 | 10 | 10 |
+| Loss, first and last update | 12.25, 11.35 | 11.39, 9.59 |
+| Overflow retries | 0 | 0 |
+| Seconds an update after the first | 0.29 to 0.32 | 0.57 to 1.12, and one of 6.06 right after the resume |
+| Total seconds | 103 | 166 |
+| Peak process RAM | 4.07 GiB | 5.50 GiB |
+| Peak GPU memory | 2.17 GiB | 5.57 GiB |
+| Smoke bundle manifest | `80c7b19f...` | `d3c7ed8b...` |
+
+The brief says to stop if RAM passes 10 GB. This was read as the run's own memory: the laptop already used more than 10 GB with its open apps, and the distro cannot reach 10 GB. The F1 figures of these runs mean nothing and are not recorded.
+
+CPU gate, on mains power with the laptop idle. One untimed run, then the median of three:
+
+| | v0 | Arm A | Arm B |
+|---|---|---|---|
+| Seconds, default threads (6) | 27.33 | 27.74 | 48.81 |
+| Ratio to v0, limit 1.5 | 1 | 1.015 | 1.786 |
+| Seconds on 2 threads | 36.45 | 35.82 | 104.63 |
+| Ratio on 2 threads, not gated | 1 | 0.983 | 2.871 |
+| Windows | 72 | 73 | 66 |
+| Peak process RAM | 1.35 GiB | 1.34 GiB | 2.00 GiB |
+
+Arm B's three runs on 2 threads were 68.4, 108.6 and 104.6 s, so that column is rough. Its three runs at default threads were within 0.2 s of each other. Tokenizing, windowing and decoding take 0.15 s of its 48.81 s, so the time is the model's.
+
+Reviews of the diff:
+
+- The over-engineering pass cut one single-caller function.
+- A second reviewer found four defects, all fixed: the v1 shard check did not compare the saved source with the frozen group or check the array types, as v0 does; selection scoring bound the feature identity but not the feature manifest; a run with another batch size could be exported as selected; and the gate compared times already rounded to the millisecond, which does not change today's verdict.
+- The third fix reaches further than the finding: `--full` and selection both need the declared batch and all of `fit` and `dev_select`.
+
+The smoke runs and the gate above came before these fixes. Arm A then ran again on the final code: the same ten losses, the same analyzer parity, bundle manifest `b7889e52...`. An export for selection and a full run on the smoke features were both refused. The inference files, which the bundles record, did not change, so the gate timing stands. Arm B was not rerun, and the fixes touch nothing particular to it.
+
+| Check | Result |
+|---|---|
+| `unittest`, Linux, fresh copy | 617 run, 77 skipped, 0 failures |
+| `pytest`, Linux | 542 passed, 94 skipped |
+| `test_v1_experiment.py` and `test_v1_features.py` with the backbones on disk | 17 passed |
+| `ruff` 0.15.20 `check` on the new files | Clean |
+| `ruff` 0.16.10, the backend's pin, `check` on the new files | 27 findings: 22 import order, 4 unused `noqa`, 1 dictionary loop |
+
+`ml/` has no ruff settings of its own and its code has never been run through `ruff format`, v1 included. After the suite ran, four zero-width spaces typed into `test_v1_features.py` became `​` escapes; the file's syntax tree is the same.
+
+- Limitations: nothing was trained beyond 10 updates, so nothing is known about either arm's accuracy. The ML suite did not run on Windows. Arm B can still refuse a text where an accent mark follows only invisible characters. Kaggle's Python version and session behaviour are still unchecked.
+- Left on disk: the smoke checkpoints and bundles stay in the distro, in `/root/ca/ml-5d3` and `/root/ca/ml-5d3-suite`.
+- Exact next action: 5-D4 writes the Kaggle notebook for arm A.

@@ -50,13 +50,13 @@ DeBERTa-v3 base publishes `pytorch_model.bin`, a pickle file, and no safetensors
 2. Check the size and SHA-256 of each before anything opens it.
 3. Load with `torch.load(..., map_location="cpu", weights_only=True)` on torch 2.9.1. Nothing that unpickles freely touches the file.
 4. Require a mapping of names to tensors, and cast floating tensors to float32.
-5. Require every encoder tensor (names under `deberta.`). Drop the pretraining heads, under `lm_predictions.` and `mask_predictions.`. Drop a stored `deberta.embeddings.position_ids` only if it equals the model's own. Any other key refuses the file. These names are not yet checked against the file: if they differ, the load fails, and a change needs an amendment before the first Kaggle run.
+5. Require every encoder tensor (names under `deberta.`). Drop the pretraining heads, under `lm_predictions.` and `mask_predictions.`. Drop a stored `deberta.embeddings.position_ids` only if it equals the model's own. Any other key refuses the file. These names are not yet checked against the file: if they differ, the load fails, and a change needs an amendment before the first Kaggle run. They differed by one name: see Amendments.
 6. Create the two-output answer head under seed 42.
 7. Save the trained model as `model.safetensors`. No pickle goes into a bundle or a release.
 
 Two properties of the DeBERTa tokenizer need a rule:
 
-- Its token offsets include the leading space. Training targets and inference both move each context token's start past that space.
+- Its token offsets include the leading space. Training targets and inference both move each context token's start past that space. Four more offset rules were added on 8 December 2026: see Amendments.
 - Its fast form returns an unknown token for some characters that the slow form spells out in bytes. The library also warns of a "Mistral regex" problem on a local load. Leave its `fix_mistral_regex` flag off.
 
 5-D3 records the unknown tokens on `dev_select`, checks that every non-space character still falls inside some token's offsets, and checks that the exported `tokenizer.json` gives the same ids as the pinned files with only the inference packages installed.
@@ -157,3 +157,22 @@ These choices were made in the plan review on 8 December 2026 and replace the br
 | About 25 percent more windows | About 1 percent for A, measured |
 
 Left for later: confidence in the app and the CUAD authors' scoring path for v1.
+
+## Amendments
+
+### 8 December 2026, 5-D3, before any training: arm B offsets
+
+The pinned DeBERTa tokenizer deletes control and zero-width characters and joins accent marks to their letter. Those characters then sit in no token, so the declared check would refuse ordinary text. A deleted control character at the start of a text also moved every later offset one character early, with no error.
+
+Arm B gains four rules, the same in training targets and at inference:
+
+- A character that sits in no token, right after one, joins that token.
+- A character the tokenizer deletes, which no token reaches, counts as a space.
+- The spaces and deleted characters that open a text reach the tokenizer as plain spaces, one for one, so no offset moves.
+- Wide and no-break spaces reach it as plain spaces too. Otherwise an accent mark after one disappears with it.
+
+Measured on 8 December 2026: all four partitions give the declared window counts, and their token ids and offsets are the same with and without the last two rules. Text where an accent mark follows only invisible characters can still be refused. No document in the four partitions does that.
+
+### 8 December 2026, 5-D3, before any training: one DeBERTa weight name
+
+The published file holds `deberta.embeddings.position_embeddings.weight`, a 512 by 768 table. The pinned config sets `position_biased_input` to false, so the model has no weight of that name, and step 5 refused the file. Step 5 now drops that one name, only when the config says so. The rest of the rule stands: 198 encoder tensors load, 11 pretraining-head tensors are dropped, and the two-output answer head is new.

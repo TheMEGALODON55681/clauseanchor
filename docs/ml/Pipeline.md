@@ -1,6 +1,6 @@
 # ML pipeline: raw CUAD to an exported bundle
 
-This is the order the scripts run in, what each one reads and what it writes. It describes the code as it stood on 7 December 2026. The data steps have not run on this laptop yet. Part 5-D3 runs them.
+This is the order the scripts run in, what each one reads and what it writes. Sections 1 to 7 describe the v0 code as it stood on 7 December 2026. Section 8 lists the v1 code added on 8 December 2026. Part 5-D3 ran sections 1 and 2 in WSL2 and got v0's digests.
 
 Read section 7 before planning v1. Most of this chain is pinned to v0 and cannot produce v1 as it stands.
 
@@ -132,3 +132,19 @@ The gaps between this chain and v1. The DeBERTa facts here and below were read f
 The v0 bundle records a digest of seven files in `ml/clauseanchor_core/`, and the app refuses the bundle if any of them changes. v1 support has to arrive in new core files that leave those seven untouched, or v0 stops loading. The same holds for any other phase that edits `analyzer.py` or `contract.py`.
 
 Question lengths under the DeBERTa-v3 tokenizer: 8 of the 46 are over 64 tokens, the longest is 102 (exclusivity) and none is over 128. The v0 RoBERTa tokenizer cuts 11 at 64, the longest at 106 (measured 27 November 2026).
+
+## 8. v1
+
+The rules are in `V1_Experiment.md`. Every command starts with `python ml/v1/`, takes `--arm A` or `--arm B` where it applies, and needs section 1 done.
+
+| Step | Command | Reads | Writes |
+|---|---|---|---|
+| 8.1 | `v1_assets.py` | The pinned backbone of the arm, from Hugging Face | `models/cuad_clean_backbone/` |
+| 8.2 | `v1_features.py` | 1.9, 8.1 | `P/features_v1_arm_a/` or `_b/`. `--survey` counts windows and writes nothing |
+| 8.3 | `v1_train.py --full` | 8.1, 8.2 | `P/training_v1_arm_a/` or `_b/`. `--resume` continues; without `--full` it stops after two updates |
+| 8.4 | `v1_score.py` | 8.2, a finished 8.3 | `selection_score.json` in the training folder |
+| 8.5 | `v1_export.py` | A finished 8.3 | `models/clauseanchor_candidate_v1_a/` or `_b/`, in the format `clauseanchor-candidate-only-v1` |
+| 8.6 | `v1_smoke.py` | 1.9, 8.1 | 10 updates on a few documents, then `P/smoke_v1_report_a.json` or `_b` |
+| 8.7 | `v1_cpu_gate.py --v0 <dir> --arm A=<dir>:<digest>` | Bundles | The timing against v0. Linux only |
+
+The app does not load a v1 bundle yet. 5-D6 adds that.

@@ -468,7 +468,7 @@ Owner: Aryan. Everything above is v0 and stays as written. v0's numbers are the 
 |---|---|---|
 | 5-D1. Clean up | Done 7 December 2026 | Pipeline map checked against the code; data and training packages pinned; no frozen file touched |
 | 5-D2. Declare | Done 8 December 2026: `V1_Experiment.md` and `ml/configs/cuad_v1_experiment.json` | Arms, selection metric, CPU gate and ship rule written before any training |
-| 5-D3. Inputs and smoke | Not started | Rebuilt inputs match v0's digests; both arms train, resume, evaluate and export on the laptop |
-| 5-D4. Kaggle notebook | Not started | One arm for each notebook version; Aryan runs both |
+| 5-D3. Inputs and smoke | Done 8 December 2026: arm A passed the CPU gate, arm B failed it (1.786 against a limit of 1.5) | Rebuilt inputs match v0's digests; both arms train, resume, evaluate and export on the laptop |
+| 5-D4. Kaggle notebook | Not started. Arm A only | One arm for each notebook version; Aryan runs it |
 | 5-D5. Select and test | Not started | Selection, calibration and policy frozen before the one test run |
 | 5-D6. Ship | Not started | v1 replaces v0 only under the declared rule |
