@@ -9,7 +9,9 @@ Read section 7 before planning v1. Most of this chain is pinned to v0 and cannot
 - Python 3.12. Run every command from the repository root.
 - Work in a Git clone, not a downloaded ZIP. Most scripts from step 2.1 on call `git check-ignore` and refuse to write a file that Git does not ignore.
 - Install the local package: `python -m pip install --no-deps -e ./ml`. Several scripts import `clauseanchor_core`, and not all of them find it on their own.
-- Windows Application Control blocks scikit-learn on the laptop. Run on Linux, in WSL2 or on Kaggle.
+- Windows Application Control blocks scikit-learn on the laptop. Anything that imports it runs on Kaggle or another Linux machine. WSL was removed from the laptop on 10 December 2026: do not use it or Docker, which depends on it.
+- Section 1 needs only PyYAML and the standard library, and it ran on native Windows Python 3.12.10 on 10 December 2026 with every digest matching. That run used the system numpy 2.5.0 and scipy 1.18.0, not the training pins (numpy 2.3.5, scipy 1.17.0), for the step that re-matches saved candidates to gold answers with `match_counts`, which needs scipy. That re-match gave zero differing rows.
+- Two v1 test files skip tests on the laptop for reasons that are not Application Control. `test_v1_features.py` and `test_v1_experiment.py` need `models/cuad_clean_backbone/roberta-base/` and `deberta-v3-base/` (downloaded by `ml/v1/v1_assets.py`) and the `sentencepiece` package. In the system Python, `tokenizers` and `transformers` are missing as well, so 13 of 17 tests skip there and 5 of 17 in `C:\dev\venvs\clauseanchor-ml`. `BuildLog.md`, 10 December 2026, lists each one.
 - A script does not overwrite an output. If a rerun would produce different content, it stops.
 - Every output below is ignored by Git unless the table says "tracked".
 
@@ -145,10 +147,16 @@ The rules are in `V1_Experiment.md`. Every command starts with `python ml/v1/`, 
 | 8.4 | `v1_score.py` | 8.2, a finished 8.3 | `selection_score.json` in the training folder |
 | 8.5 | `v1_export.py` | A finished 8.3 | `models/clauseanchor_candidate_v1_a/` or `_b/`, in the format `clauseanchor-candidate-only-v1` |
 | 8.6 | `v1_smoke.py` | 1.9, 8.1 | 10 updates on a few documents, then `P/smoke_v1_report_a.json` or `_b` |
-| 8.7 | `v1_cpu_gate.py --v0 <dir> --arm A=<dir>:<digest>` | Bundles | The timing against v0. Linux only |
+| 8.7 | `v1_cpu_gate.py --v0 <dir> --arm A=<dir>:<digest>` | Bundles | The timing against v0. Linux or native Windows; the report names the peak memory measure it used. Needs CPU torch and the pins of `requirements-inference.txt` |
+| 8.8 | `v1_evaluate.py phase1 --zip <bundle zip> --work <dir>` | The training bundle zip, 1.9 | Calibration on `dev_cal`, then the candidate-only policy on `dev_policy`: `phase1_report.json`, `phase1_frozen.json`, `phase1_records.zip` |
+| 8.9 | `v1_evaluate.py phase2 --zip <bundle zip> --work <dir> --frozen <phase1_frozen.json> --frozen-sha256 <hex>` | 8.8 and the official test file from 1.2 | The official test, once: `phase2_report.json`, `phase2_records.zip`. It refuses to start unless the frozen record, bundle and code are as phase 1 froze them. `--check-only` stops after that check |
 
 On Kaggle, arm A runs through `ml/notebooks/train_v1_kaggle.ipynb`, whose first cell holds the clicks, the files to download and how to continue in a second session. The notebook runs a pinned commit: section 1, then 8.1, 8.2 for `fit` and `dev_select`, 8.3 to 8.5, and a zip of the bundle. It builds its own environment on Python 3.12 and keeps the checkpoints in `/kaggle/working/`.
 
 To run it away from Kaggle, on Linux with an NVIDIA GPU, execute its code cells in order with these set. `CA_SCRATCH`, `CA_WORKING` and `CA_INPUT` replace the three Kaggle folders, `CA_VENV` names an existing training environment, and `CA_SMOKE_UPDATES=10` stops training at 10 updates and still scores and exports. `CA_HARD_STOP_HOURS` replaces the hour 11 stop and `CA_MAX_PROJECTED_HOURS` the 10-hour projection limit.
+
+Steps 8.8 and 8.9 run on Kaggle through `ml/notebooks/evaluate_v1_kaggle.ipynb`, one committed version for each phase. Its first cell holds the clicks, the four files to download after phase 1 and the three after phase 2. It saves one record a question and a second session finishes the same run. `--limit N` and `--device cpu` run a few questions of 8.8 on the laptop and write no frozen record.
+
+Where each step runs since 10 December 2026: section 1, hash checks and recomputing metrics from saved candidates run on the laptop in native Windows Python. The CPU gate runs on the laptop in a CPU torch environment (`C:\dev\venvs\clauseanchor-ml`, outside the repository). That environment holds the pins of `requirements-inference.txt` and also scipy 1.17.0, which the smoke runs of 8.8 need and the original plan did not list. Training, 8.8 and 8.9 run on Kaggle.
 
 The app does not load a v1 bundle yet. 5-D6 adds that.

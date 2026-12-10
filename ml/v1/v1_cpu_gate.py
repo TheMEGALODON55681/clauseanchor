@@ -3,7 +3,7 @@
 Run: python ml/v1/v1_cpu_gate.py --v0 <v0 bundle dir> --arm A=<dir>:<digest> --arm B=<dir>:<digest>
 One process per bundle and thread setting, v0 in the same session. One untimed
 run, then the median of three. Peak memory and the 2-thread timing are recorded
-and not gated. Linux only, for the memory figure.
+and not gated; the report names the memory measure it used.
 """
 
 import argparse
@@ -30,8 +30,31 @@ def gate_document():
     return texts[0]
 
 
+def peak_memory():
+    """(GiB, name of the measure): peak resident set on Linux, peak working set on Windows."""
+    if sys.platform != "win32":
+        import resource
+        return resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / 1024**2, "ru_maxrss"
+    import ctypes
+    from ctypes import wintypes
+
+    class Counters(ctypes.Structure):
+        _fields_ = [("cb", wintypes.DWORD), ("PageFaultCount", wintypes.DWORD),
+                    *((name, ctypes.c_size_t) for name in (
+                        "PeakWorkingSetSize", "WorkingSetSize", "QuotaPeakPagedPoolUsage", "QuotaPagedPoolUsage",
+                        "QuotaPeakNonPagedPoolUsage", "QuotaNonPagedPoolUsage", "PagefileUsage", "PeakPagefileUsage"))]
+
+    kernel32 = ctypes.WinDLL("kernel32")
+    kernel32.GetCurrentProcess.restype = wintypes.HANDLE
+    kernel32.K32GetProcessMemoryInfo.argtypes = [wintypes.HANDLE, ctypes.POINTER(Counters), wintypes.DWORD]
+    counters = Counters()
+    counters.cb = ctypes.sizeof(Counters)
+    require(kernel32.K32GetProcessMemoryInfo(kernel32.GetCurrentProcess(), ctypes.byref(counters), counters.cb),
+            "GetProcessMemoryInfo failed.")
+    return counters.PeakWorkingSetSize / 1024**3, "PeakWorkingSetSize"
+
+
 def worker(bundle, digest, threads):
-    import resource
     import torch
     from clauseanchor_core import AnalysisContext, CandidateOnlyAnalyzer, text_digest
     from clauseanchor_core.analyzer_v1 import CandidateOnlyAnalyzerV1
@@ -50,11 +73,11 @@ def worker(bundle, digest, threads):
         started = time.perf_counter()
         result = analyzer.analyze(text, **arguments)
         seconds.append(time.perf_counter() - started)
+    peak, measure = peak_memory()
     print("WORKER " + json.dumps({
         "seconds": seconds, "median_seconds": statistics.median(seconds),
         "windows": {c.category_id: c.windows_total for c in result.categories},
-        "threads": torch.get_num_threads(),
-        "peak_rss_gib": round(resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / 1024**2, 2)}))
+        "threads": torch.get_num_threads(), "peak_memory_gib": round(peak, 2), "peak_memory_measure": measure}))
 
 
 def measure(bundle, digest, threads):

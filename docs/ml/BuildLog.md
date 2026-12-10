@@ -277,3 +277,96 @@ Reviews of the diff:
 - Limitations: not checked on Kaggle are `python3.12` in the live image, the menu names, adding a version's own output as input, whether a failed or overlong version keeps its output, the P100 with this torch build, and the speed of either GPU. No full epoch, and so no in-training `dev_select` evaluation, has run through the notebook.
 - Left on disk: the part's own copies in the distro, `/root/ca/ml-5d4` and `/root/ca/ml-5d4-suite`, are deleted.
 - Exact next action: Aryan runs the notebook on Kaggle and puts the three files in `data/processed/cuad/kaggle_v1_a/`. Then 5-D5.
+
+## 2026-12-10: Part 5-D5, steps 1 to 3 of the Windows plan
+
+Brief: `.handoff/5-D_model_v1_prompt.md`, part 5-D5, with `.handoff/5-D5_run_facts.md` and `.handoff/5-D5_windows_plan.md`. Starting commit `ca3e166`. Declaration: `V1_Experiment.md`. This entry stops before calibration, the policy run and the test: those run on Kaggle.
+
+**Environment change.** WSL was removed from the laptop on purpose. Nothing here called it. Everything ran on native Windows 11: Python 3.12.10 with the system packages (PyYAML 6.0.3, numpy 2.5.0, scipy 1.18.0) for step 1, and a CPU torch environment at `C:\dev\venvs\clauseanchor-ml`, outside the repository, for the gate and the smoke runs (torch 2.9.1+cpu, transformers 4.57.6, tokenizers 0.22.2, safetensors 0.7.0, numpy 2.3.5 as `requirements-inference.txt` pins them, PyYAML 6.0.4 as a dependency of transformers, and scipy 1.17.0 added for the smoke runs). `import torch, transformers` ran first and nothing was blocked by Application Control.
+
+**Versions, stated plainly.** Step 1 did not run on the training pins. It used the system Python's numpy 2.5.0 and scipy 1.18.0, where `requirements-train.txt` pins numpy 2.3.5 and scipy 1.17.0 (the system PyYAML 6.0.3 does match its pin). The re-match against the saved rows still gave zero differing rows. Step 1 was not repeated on the pins afterwards. scipy 1.17.0 was added to `C:\dev\venvs\clauseanchor-ml` outside the plan, for the smoke run of the evaluation module, because `match_counts` needs `scipy.optimize.linear_sum_assignment` and the plan's installs did not include scipy. That venv now holds numpy 2.3.5 and scipy 1.17.0, the pins.
+
+**Verified before any selection.**
+
+| Check | Result |
+|---|---|
+| Zip SHA-256 | `5c5f4f6e...bf46c0`, as in the run facts |
+| `selection_score.json` SHA-256 | `b0b37389...65a30`, as in the run facts |
+| Bundle manifest, through `artifacts_v1.verify_bundle` with the independent digest | `76e6611f...c032`; the file inventory, every file hash, the decoder settings and the code hashes pass. No file under `ml/clauseanchor_core/` or `ml/v1/` changed since `90b7333`, the commit the run used |
+| Saved rows | 1,599 rows, 39 documents, 41 categories; each row's predicted equals its candidate count, tp + fp equals predicted, tp + fn equals gold, margins above 0, no overlaps |
+
+**Step 1, recompute from the saved candidates.** The eight input scripts of the training notebook ran in order on Windows (`download_cuad_official` to `freeze_cuad_splits`). Each printed PASS, the archive checksum held, and the frozen assignment SHA-256 is `0bfcf2312ce174b0668f79765cd413bd37184e3069509390eb732a0dad053a40`, as pinned. No newline or encoding change was needed. v0's unchanged `match_counts` then re-matched every saved row against its gold answers: 39 documents, 1,599 questions, 935 unique gold spans, tp 619, fp 1,495, fn 316, micro F1 0.406035. No row's recomputed counts differ from its saved counts. `match_counts` needs `scipy.optimize.linear_sum_assignment`, so scipy 1.18.0 was used here and not the pinned 1.17.0.
+
+**Step 2, the CPU gate on the trained bundle.** The v0 bundle came from the `model-v0` release: the asset's SHA-256 is `28d43542...e758` as in `image.yml`, and its manifest passes `verify_bundle` against `ccf0c0b6...57e8` as in the `Dockerfile`. `ml/v1/v1_cpu_gate.py` imported `resource`, which Windows lacks, and only for the peak memory figure. It now reads the peak working set through `ctypes` on Windows, and the report names the measure it used (`peak_memory_measure`; the field `peak_rss_gib` is now `peak_memory_gib`). The timing method is unchanged: the declared `dev_select` document and three categories, batch size 1, one untimed run and the median of three, v0 timed in the same session.
+
+| | v0 | Arm A |
+|---|---|---|
+| Seconds, default threads (8) | 37.032 | 38.186 |
+| Ratio to v0, limit 1.5 | 1 | **1.031** |
+| Seconds on 2 threads, not gated | 82.003 | 45.151 |
+| Windows | 72 | 73 |
+| Peak working set | 1.22 GiB | 1.22 GiB |
+
+Arm A is within the gate and so eligible on this check. The 5-D3 ratio under WSL was 1.015. The laptop was on mains power but not idle: before the run other desktop programs used about 25 percent of the CPU. The 2-thread column is therefore unreliable: v0's three runs on 2 threads took 80 to 84 s against 27 to 36 s under WSL, and arm A's took 43 to 60 s, so its ratio of 0.551 says nothing. The report is `data/processed/cuad/kaggle_v1_a/cpu_gate_native_windows.json` (ignored by Git). `V1_Experiment.md` has a dated note under the CPU gate that the two checks ran in different environments and that the ratio is what is gated.
+
+**Step 3, the notebook for calibration, policy and the test.** New: `ml/v1/v1_evaluate.py`, `ml/notebooks/evaluate_v1_kaggle.ipynb`, `ml/tests/test_v1_evaluate.py` and `ml/tests/test_v1_evaluate_notebook.py`. No v0 file, no file in `ml/scripts/`, none of `analyzer_v1.py`, `_inference_v1.py`, `artifacts_v1.py`, and no declaration changed.
+
+- Phase 1 (its own committed version): checks the zip and manifest hashes, runs calibration on `dev_cal` with v0's `assess` and the unchanged method and gate, then v0's candidate-only policy on `dev_policy`, and writes `phase1_report.json`, `phase1_records.zip` and `phase1_frozen.json` and prints the SHA-256 of the last. The calibration step needs the margins, which the analyzer's output does not carry, so it uses a copy of the analyzer's window loop (`raw_selected`); the run first checks that it picks the same candidates as the analyzer on one question. Policy and test go through the analyzer itself, one category per call, batch size 1.
+- Phase 2 (a separate version): refuses to start unless the first code cell holds the SHA-256 of `phase1_frozen.json`. A cell before the official data is touched then checks that file against the pin, the bundle hashes, the declaration hash, the selection score hash and the code hashes of `ml/scripts`, `ml/clauseanchor_core` and `ml/v1`, and that the phase 1 report beside it is the one it froze. After the declared date, 31 December 2026 IST, phase 2 refuses to start, resume included. It reports the full 102-document set and the 93-document sensitivity set, with per-family counts for the paired bootstrap and per-category counts, which includes the 11 categories whose questions v0 cut. It does not run the authors' reference path, as declared.
+- Both phases save one record a question, check every saved record against the run identity before any new model call, and take a lock on the records folder. A session that ends at hour 11 is continued from its records, as the training notebook does. The first cell tells Aryan what to click and which files to download: four after phase 1, three after phase 2. GPU T4 x2 only.
+- The Kaggle notebook for training: the first cell and the error message in the GPU check no longer name the P100, which Kaggle retired. Nothing else in that notebook changed.
+
+Tests, on Windows with the system Python:
+
+| Run | Result |
+|---|---|
+| `test_v1_evaluate_notebook.py` | 10 passed |
+| `test_v1_evaluate.py` | 17 passed. The tests of the frozen partitions and the official test file's membership ran |
+| `test_v1_notebook.py` | 9 passed |
+| `test_v1_experiment.py`, `test_v1_features.py` | 17 tests: 4 passed, 13 skipped. The first draft of this entry gave "no backbone files" as the only reason, which was incomplete; every skip and its reason is listed in the follow-up below |
+| `ruff` 0.15.20 `check` on the new and changed Python files | Clean |
+
+Smoke runs of the module on the laptop CPU, with the real trained bundle and development questions only: `phase1 --limit 2` through the command line (bundle check, rebuild of the frozen splits, the parity check, two `dev_cal` records); then `phase1` and `phase2` end to end on three `dev_cal` and three `dev_policy` questions, with `phase2` fed three `dev_policy` questions in place of the test, so that the report, the zips and the frozen record were written and `check_frozen` accepted them; then `phase2 --check-only` through the command line. The raw candidate path matched the analyzer on every question checked (four). The official test text was not read by any model run, and no test prediction exists.
+
+Reviews of the diff:
+
+- The over-engineering pass cut one unused return value.
+- A second reviewer read the files and found: the data chain ran before the frozen record was fully checked (a gate cell now comes first), a frozen record was accepted on a few fields (it now needs every field and the phase 1 report beside it), a deadline bypass through a stray `test/*.json` file (a late resume is now refused), a rerun of the test tasks on resume (not changed: the declaration lets a resume finish the same frozen run, and v0 rebuilt its tasks too), and two runners sharing one folder (a lock now). The smoke run then found two defects in the fixes, a missing variable and a path given as a string on the command line, and both are fixed with a test each. The fixes were not shown to that reviewer at the time; the follow-up below did.
+
+**Follow-up, 10 December 2026** (`.handoff/v1_step3_followup.md`; no code outside the tests changed).
+
+*Skipped tests.* The two files hold 17 tests. On the system Python, 4 pass and 13 skip. In the CPU venv, run with `unittest` because pytest is not installed there, 12 pass and 5 skip. No skip comes from Windows Application Control or from scikit-learn. Every skip message names a missing package or a missing gitignored folder:
+
+| Tests | Skip reason | System Python | CPU venv |
+|---|---|---|---|
+| `test_v1_features.LongQuestionTests`, 5 tests | `tokenizers` is not installed | skipped | runs |
+| `test_v1_features.DebertaWeightRuleTests`, 3 tests | `transformers` is not installed (torch is) | skipped | runs |
+| `test_v1_features.CatalogueQuestionTests`, `test_arm_a_keeps_every_catalogue_question` | `models/cuad_clean_backbone/roberta-base/` is missing | skipped | skipped |
+| `test_v1_features.CatalogueQuestionTests`, `test_arm_b_keeps_every_catalogue_question` and `test_arm_b_offsets_hold_after_a_leading_control_character` | `models/cuad_clean_backbone/deberta-v3-base/` is missing | skipped | skipped |
+| `test_v1_experiment.TokenCountTests.test_roberta_counts` | `models/cuad_clean_backbone/roberta-base/` is missing | skipped | skipped |
+| `test_v1_experiment.TokenCountTests.test_deberta_counts` | `sentencepiece` is not installed | skipped | skipped |
+
+The four tests that skip in the venv cannot run on this laptop as it stands. The `models/` folder does not exist here. The two backbones are pinned downloads from Hugging Face through `python ml/v1/v1_assets.py --arm A` and `--arm B` (the RoBERTa set is about 502 MB and DeBERTa's `pytorch_model.bin` is 371 MB), and the DeBERTa token count also needs the `sentencepiece` package from `requirements-train.txt`. None of that was downloaded or installed in this follow-up, because the brief did not list it. In 5-D3 these tests ran with both backbones on disk and 17 passed. The code and tests they cover have not changed since the 5-D3 commit `11ef19e`, but the four have not run again on this tree.
+
+*Second review of the late fixes.* Nothing is committed, so there is no diff that isolates the two fixes. The second reviewer (a read-only run with no access to `data/`) was given the whole uncommitted v1 evaluation change and pointed at the two fixes. Its findings:
+
+- The missing-variable fix (`output` in `phase1` and `phase2`): the source is correct. Medium finding on the tests: no test ran `phase1` or `phase2` to the point where each writes its report, so losing the `output` binding again would have passed every test. Applied: `CompletedPhaseTests` in `test_v1_evaluate.py` runs both phases to the end with stand-ins for the model and the data, for the default and an explicit `--output` folder, and feeds the frozen record phase 1 wrote to `check_frozen`. With the `output` binding removed on a copy, the two default-folder tests fail with an error; the file was restored and its hash checked.
+- The path-as-string fix (`check_frozen`): no finding. The existing test fails if the `Path(path)` conversion is removed.
+- Nothing found in the frozen-record gate, the deadline checks, the confidence and acceptance restrictions, the lock and resume flow, the CPU gate change, the notebooks or the docs.
+
+| Check | Result |
+|---|---|
+| The five v1 test files, CPU venv, `unittest` | 57 tests, 0 failures, 5 skipped |
+| The same files, system Python, `pytest` | 44 passed, 13 skipped, 79 subtests passed |
+| `test_v1_evaluate.py` | 21 tests, up from 17 |
+| `ruff` 0.15.20 `check` on `ml/v1/` and the four other v1 test files | Clean |
+| `ruff` on `test_v1_experiment.py` (committed in `035705c`, unchanged) | One finding, E402 on the import after the `sys.path` setup. Not changed |
+
+Limitations:
+
+- The evaluation notebook has not run on Kaggle, and its cells were not run in order. Its pieces are tested. The environment setup, the Kaggle menus for adding an input, and whether a paused version keeps its records are unchecked.
+- Calibration, the policy run and the test have not run. v1 confidence stays null whatever calibration shows. The `dev_policy` measurement uses the anchored scorer of v0's final evaluation, not v0's `summarize_policy`, which is tied to v0's features. It reports the same counts and intervals.
+- The raw candidate path copies the analyzer's loop and is only compared with it on one question at the start of each run. A change to the analyzer's loop would need the copy changed, and the code hashes would then stop phase 2.
+- The brief and the Windows plan say to report both arms as v0 did, meaning v0's two scoring paths. The declaration (`V1_Experiment.md`, "Where this differs from the brief") replaced that: Phase 2 scores only the app's analyzer, with no authors' reference path and no official AUPR. The two reported sets are the full 102-document test and the 93-document sensitivity set. The two `.handoff` files still carry the old wording; they are briefs and were not edited.
+- Left on disk: the unpacked bundles, the v0 release zip and the smoke runs are in the session's scratch folder, outside the repository. The environment `C:\dev\venvs\clauseanchor-ml` stays.
+- Exact next action: Aryan commits and pushes, puts the commit SHA in `REPO_SHA`, runs phase 1 on Kaggle, brings back its four files and runs phase 2 with the SHA-256 of `phase1_frozen.json`. Then the rest of 5-D5: selection, the freeze and `V1_FinalEvaluation.md`.

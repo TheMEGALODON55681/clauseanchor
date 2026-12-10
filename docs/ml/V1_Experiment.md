@@ -72,6 +72,8 @@ An arm may take at most 1.5 times as long as v0 on the project laptop's CPU.
 
 The gate runs twice. In 5-D3 it uses each arm's smoke bundle, and an arm over the limit is not trained. At the start of 5-D5 it uses each trained bundle, and an arm over the limit is not eligible.
 
+Note, 10 December 2026: the 5-D3 gate ran under WSL2. WSL was then removed from the laptop, and the second check ran on native Windows 11 on the same CPU (Intel Core i5-13420H, mains power), with CPU torch 2.9.1 in a Python 3.12 environment outside the repository. The ratio is what is gated, and v0 was timed in the same session as arm A. The two runs differ in operating system, thread count (6 under WSL, 8 on Windows) and peak memory measure (peak resident set under WSL, peak working set on Windows), so only their ratios compare. This is a note and no rule changed.
+
 ## Selection on dev_select
 
 An arm is eligible when its run finished, both CPU checks passed, and it shows at most 2,061 false highlights on the 39 documents (v0's 1,874 plus 10 percent).
