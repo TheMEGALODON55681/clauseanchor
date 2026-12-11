@@ -232,3 +232,46 @@ release digest, CPU timing and trained-weight check remain unmeasured until he
 runs the commands and supplies their outputs. Do not mark packaging or live
 integration complete from this prepared batch. Final evaluation remains closed;
 no training, decoder experiment, calibration refit or test tuning follows.
+
+## Model v1: the release asset
+
+Added on 11 December 2026, part 5-D6. Everything above describes v0 and stays as written. The asset below is built and checked on the laptop and is not uploaded yet: Aryan uploads it as the GitHub release `model-v1`, and the app keeps running v0 until the image built from it is deployed.
+
+| | |
+|---|---|
+| Asset | `clauseanchor-candidate-v1.zip` |
+| SHA-256 of the asset | `4557885f366254456c952c172d75b1e134d4d99a0e8d8969c5220b7f6e3f5c32` |
+| Size | 510,541,019 bytes (486.9 MiB), under the 2 GiB limit of a release asset |
+| Release manifest, canonical JSON | `db16ff74dc5fd7af0aa8e1b26f7fbb1cb18beb063188df8e61788b8568e45c99` |
+| Bundle manifest, canonical JSON (the loader's digest, `CLAUSEANCHOR_ARTIFACTS_SHA256`) | `76e6611fcb9b6c3b35fed67c59c0354dfcaaee5d9137eb81c871ec3fbf82c032` |
+| `model.safetensors` | `97220e5641556a862af7fd6d444af06c370ae6cb70a39a060243c18491edca9f` |
+| Trained bundle ZIP it was built from | `5c5f4f6e77ac1125536eaa8cde1688c650b03112b4d77ae6551d4e2fbbdf46c0` |
+| Bundle format | `clauseanchor-candidate-only-v1` (arm A, `checkpoint-000020`) |
+
+As for v0, the two digests are not interchangeable: the asset's hash goes in `image.yml` (`MODEL_SHA256`), and the bundle manifest's digest goes in the `Dockerfile` (`CLAUSEANCHOR_ARTIFACTS_SHA256`).
+
+**Contents** (30 files and `release-manifest.json`, which lists every other file with its size and SHA-256):
+
+- `models/clauseanchor_candidate_v1_a/`: the nine files of the trained bundle (weights, tokenizer, config, catalogue, category questions, decoder settings, inference requirements, provenance and its own `manifest.json`).
+- `ml/clauseanchor_core/`: the ten core files that the bundle manifest hashes (v0's seven and the three v1 files), `ml/pyproject.toml` and `ml/requirements-inference.txt`.
+- `evidence/`: `phase2_report.json` (the official test, read once), `phase1_frozen.json`, `phase1_report.json`, `selection_score.json` and `run_summary.json`.
+- `docs/ml/V1_FinalEvaluation.md`, `LICENSE`, and the two scripts that built and check the asset (`ml/v1_release/`).
+
+Not in it: this file, because it records the asset's own hash and so cannot be inside it; any v0 file; optimizer state, training data and records; backend and frontend code. The image workflow unpacks `models/clauseanchor_candidate_v1_a/` only.
+
+**How it was built.** `ml/v1_release/package_release_v1.py` checks the trained bundle's ZIP against its pin, unpacks it and runs the v1 `verify_bundle` against the bundle manifest digest. It checks each evidence file against its pin (the first four in `V1_FinalEvaluation.md`, "Artifact identities"; `run_summary.json` has none there, so its hash was taken from this run) and the files against each other: one bundle, one frozen record, one finished test. It writes the ZIP with the weights stored uncompressed, verifies the ZIP, and refuses one over 2 GiB. A second run verifies the existing ZIP and changes nothing. Run one copy of each script at a time: both look for an existing output and then write it, with no lock. The scripts live outside `ml/scripts/`, `ml/clauseanchor_core/` and `ml/v1/`, which the frozen record hashes.
+
+```powershell
+python ml/v1_release/package_release_v1.py
+python ml/v1_release/check_release_v1.py
+```
+
+**How it was checked.** `check_release_v1.py` verifies the ZIP against `receipt.json`, extracts it and starts Python with `-I -B` from the extraction, so the core that runs is the one in the asset. It loads `CandidateOnlyAnalyzerV1` with the bundle manifest digest and exercises the trained weights on authored text with CRLF, accents, an emoji and repeated wording: every window of three categories (8 windows), the five India categories staying unavailable, no question cut and no window limit warning, a simulated partial parse with a masked header, a one-window limit, a zero-window limit, cancellation before inference and after the first window, reuse after a cancellation, and a whitespace-only text. It passed on the CPU (Python 3.12.10, torch 2.9.1+cpu): the model loaded in 17.3 s and 8 candidate slices matched the source text exactly. The output is in `data/processed/cuad/release_v1/cpu_check/` (gitignored). A recipient with only the ZIP runs the same file from the extraction, with the release manifest digest from `receipt.json` and an output folder outside the extraction:
+
+```powershell
+python -I -B ml/v1_release/check_release_v1.py --bundle-root . --expected-release-sha256 db16ff74dc5fd7af0aa8e1b26f7fbb1cb18beb063188df8e61788b8568e45c99 --output ../v1-check
+```
+
+This is a software and packaging check. It says nothing about accuracy, and it did not run the API or the UI. The laptop run of the API against this bundle, with `smoke_test.py`, is in `docs/app/BuildLog.md`, part 5-D6.
+
+**Loading it.** The app picks the analyzer from the bundle's `format`: `clauseanchor-candidate-only-v1` builds `CandidateOnlyAnalyzerV1` with `artifacts_v1.verify_bundle`, and v0's format builds `CandidateOnlyAnalyzer` as before. Any other format is refused. Going back to v0 is a change of the model folder and the digest, with no code change. Every finding is still a `review_candidate` with a null confidence.

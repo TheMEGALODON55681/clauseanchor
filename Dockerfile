@@ -1,6 +1,8 @@
-# One image for the live demo: the built frontend and the API on one port, with the v0 model inside.
+# One image for the live demo: the built frontend and the API on one port, with the model inside.
 # .github/workflows/image.yml builds it, tests it and publishes it. Nothing here runs on a laptop.
-# The workflow puts the model in model/clauseanchor_candidate_v0 before the build. The weights are never in git.
+# The workflow puts the model in model/<MODEL_DIR> before the build and passes MODEL_DIR as a build
+# argument. The weights are never in git. The model is v1 (release model-v1). To go back to v0, change
+# MODEL_DIR, ARTIFACTS_SHA256 below and the MODEL_* values in image.yml. No code changes.
 
 # Stage 1: the frontend, from its lockfile. pnpm 10.34.3 and Node 22 are what the repo was built with.
 FROM node:22-slim AS web
@@ -39,7 +41,9 @@ RUN grep -v '^-e ' backend/requirements.txt > /tmp/requirements.txt \
 COPY ml/ ml/
 RUN pip install ./ml
 
-COPY model/clauseanchor_candidate_v0 model/clauseanchor_candidate_v0
+# The folder name is a build input. The default is v1's, and image.yml passes it explicitly.
+ARG MODEL_DIR=clauseanchor_candidate_v1_a
+COPY model/${MODEL_DIR} model/${MODEL_DIR}
 COPY backend/app backend/app
 COPY --from=web /web/dist frontend-dist
 COPY LICENSE LICENSE
@@ -47,8 +51,8 @@ COPY LICENSE LICENSE
 # The model and the analyzer's own switches. 2 matches the 2 vCPU the app runs on: torch counts the
 # host's cores and not the container's quota, so it would start too many threads. Change both if the vCPU count changes.
 ENV CLAUSEANCHOR_ANALYZER=real \
-    CLAUSEANCHOR_ARTIFACTS_DIR=/app/model/clauseanchor_candidate_v0 \
-    CLAUSEANCHOR_ARTIFACTS_SHA256=ccf0c0b6e216685955e433cb6194ba2e40ccc85801b016a2a7fa026ef0ae57e8 \
+    CLAUSEANCHOR_ARTIFACTS_DIR=/app/model/${MODEL_DIR} \
+    CLAUSEANCHOR_ARTIFACTS_SHA256=76e6611fcb9b6c3b35fed67c59c0354dfcaaee5d9137eb81c871ec3fbf82c032 \
     CLAUSEANCHOR_DB_PATH=:memory: \
     CLAUSEANCHOR_FRONTEND_DIST=/app/frontend-dist \
     OMP_NUM_THREADS=2 \
@@ -57,10 +61,14 @@ ENV CLAUSEANCHOR_ANALYZER=real \
     HF_HUB_OFFLINE=1
 
 # The same bundle check the analyzer runs at startup, here at build time, so a missing file or a
-# wrong pin fails the build with its message instead of a bare ValueError in the container log
-RUN python -c "import os; from clauseanchor_core.artifacts import runtime_versions, verify_bundle; \
-verify_bundle(os.environ['CLAUSEANCHOR_ARTIFACTS_DIR'], os.environ['CLAUSEANCHOR_ARTIFACTS_SHA256']); \
-print('model bundle verified', runtime_versions())"
+# wrong pin fails the build with its message instead of a bare ValueError in the container log. The
+# check is the app's own: it reads the bundle's format and uses the verifier of that format (v0 or
+# v1), and it refuses any other format.
+RUN cd backend && python -c "import os; from pathlib import Path; \
+from clauseanchor_core.artifacts import runtime_versions; \
+from app.services.analysis import verified_analyzer_class; \
+kind = verified_analyzer_class(Path(os.environ['CLAUSEANCHOR_ARTIFACTS_DIR']), os.environ['CLAUSEANCHOR_ARTIFACTS_SHA256']); \
+print('model bundle verified for', kind.__name__, runtime_versions())"
 
 # The API and its parse children run as a user that owns nothing under /app. It has a home folder,
 # so a library that wants a cache folder does not fail on a missing one.

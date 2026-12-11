@@ -6610,3 +6610,50 @@ The rest of the backend suite did not run: no backend file changed.
 ### Suggested commit
 
 `feat(ml): add the Kaggle notebook for arm A`
+
+## 2026-12-11: Part 5-D6, Part A: the app can run v1, and the release asset is built
+
+Brief: `.handoff/5-D6_ship_prompt.md`, Part A only. Starting commit `95eea76`. Native Windows; nothing called `wsl.exe`, no Docker. No release was created, nothing was pushed, no workflow ran, Azure was not touched. Part B (the live numbers, the README, the Accuracy page) has not started, and no text says that the live app runs v1, because it does not yet.
+
+**Backend.** `backend/app/services/analysis.py` gains `verified_analyzer_class(directory, digest)`. It reads `format` from the bundle's `manifest.json`, runs the `verify_bundle` of that format against `CLAUSEANCHOR_ARTIFACTS_SHA256`, and returns `CandidateOnlyAnalyzer` for `clauseanchor-candidate-only-v0` or `CandidateOnlyAnalyzerV1` for `clauseanchor-candidate-only-v1`. Any other format raises `ValueError`. `build_analyzer` calls it, then builds the class with the same arguments as before (CPU, batch size 1). Settings, the API and the stub path did not change, so going back to v0 is a change of `CLAUSEANCHOR_ARTIFACTS_DIR` and `CLAUSEANCHOR_ARTIFACTS_SHA256`. The bundle is hashed twice at start (the factory's check, then the analyzer's own); the load to `/ready` took about 12 s on this laptop with both. The v1 modules (`analyzer_v1`, `artifacts_v1`) are imported by their module names, because `clauseanchor_core/__init__.py` is one of v0's seven locked files and cannot export them. Stub mode still imports no torch (the existing subprocess test passes).
+
+**Tests.** `test_analysis_factory.py` now has 19 tests (was 7). With stand-ins and no weights: each format builds its own analyzer, runs only its own verifier and runs it first; seven kinds of manifest with another or no format (a v2 name, a trailing space, `null`, a number, no field, a list, a string) are refused before any check or load; a manifest that is not JSON is refused; a missing manifest still raises `OSError`. With the real verifiers and no weights: a wrong digest is refused for both formats, and a right digest on a manifest that fails the core checks is refused for both. The `fake_core` fixture in `conftest.py` now also stubs the format read and the v0 verifier, so its 83 users still run with an empty directory; that is the only change to existing test code.
+
+**Image.** `Dockerfile`: `ARG MODEL_DIR` (default `clauseanchor_candidate_v1_a`) feeds the `COPY` and `CLAUSEANCHOR_ARTIFACTS_DIR`; `CLAUSEANCHOR_ARTIFACTS_SHA256` is v1's `76e6611f...c032`; the build-time check is now `verified_analyzer_class` from the app, so it uses the verifier that fits the format and prints which analyzer it would build. `image.yml`: `MODEL_TAG: model-v1`, `MODEL_ASSET: clauseanchor-candidate-v1.zip`, `MODEL_SHA256: 4557885f...5c32`, a new `MODEL_DIR`, which the unzip, the move and `docker build --build-arg` use. `.dockerignore`: the two lines that named `clauseanchor_candidate_v0` now name `clauseanchor_candidate_*`; without this the build context would have left the v1 folder out (the brief did not list this file). `.github/` is edited by the brief's named exception. The Dockerfile's check ran here as the same one line joined the way `sh` joins it, from `backend/` with the venv below: v1 bundle with v1 digest passes (`CandidateOnlyAnalyzerV1`), v0 bundle with v0 digest passes (`CandidateOnlyAnalyzer`), v1 bundle with v0's digest fails with `Manifest digest mismatch.` The Docker build, the unzip step and the container smoke test cannot run here.
+
+**Release asset.** New files in `ml/v1_release/` (outside `ml/scripts/`, `ml/clauseanchor_core/` and `ml/v1/`): `package_release_v1.py`, `check_release_v1.py`, and `ml/tests/test_v1_release.py` (9 tests). Details are in `docs/ml/CandidateRelease.md` and `docs/ml/BuildLog.md`. Result: `data/processed/cuad/release_v1/clauseanchor-candidate-v1.zip`, 510,541,019 bytes (486.9 MiB), SHA-256 `4557885f366254456c952c172d75b1e134d4d99a0e8d8969c5220b7f6e3f5c32`. The CPU check from the extraction passed. Not uploaded.
+
+**Laptop real mode, both models.** Venv: `C:\dev\clauseanchor-model\venv-real` (Python 3.12.10, torch 2.9.1+cpu, the backend requirements, `clauseanchor-core` editable from this checkout), outside the repo. The v1 bundle came from the release asset, unpacked into the session scratch folder (the first build of the asset, which differs from the final one only in a script; the bundle files are the same bytes, and each server checked them against the digest at load). The v0 bundle is the earlier extraction of the `model-v0` release. For each model and each thread setting, `uvicorn` started from `backend/` on a localhost port with `CLAUSEANCHOR_ANALYZER=real` and `CLAUSEANCHOR_FRONTEND_DIST=frontend/dist` (the dist passes `check:dist`), `smoke_test.py` ran against it, then a client timed the 3-category analysis of the CPU gate document through the API (Document Name, Governing Law, Cap on Liability; one untimed run, then the median of three). The document is the same `dev_select` document as the declared gate (hash and 37,211 characters checked), uploaded as a DOCX. Four servers started and four were stopped by their PIDs, each confirmed.
+
+| Threads | Model | Median of 3 | The three runs | Job status | Cap on liability |
+|---|---|---:|---|---|---|
+| 8 (default) | v0 | 37.29 s | 37.29, 36.84, 37.59 | `partial` | question cut, search not complete, 1 candidate |
+| 8 (default) | v1 | 37.54 s | 38.27, 37.54, 37.42 | `succeeded` | search complete, 0 candidates |
+| 2 | v0 | 52.38 s | 52.11, 52.38, 57.22 | `partial` | as above |
+| 2 | v1 | 52.25 s | 52.25, 51.60, 52.35 | `succeeded` | as above |
+
+All four runs: `smoke_test.py` passed, `/ready` after about 12 s (a 2 s poll, so 10 to 12 s), 71 windows (23, 23 and 25; the parser's text is not the gate's raw text, which has 72). Ratio v1 to v0: 1.007 at 8 threads and 0.998 at 2. The gate's own figures (in-process, raw text) were 1.031 at 8 threads and 0.551 at 2 threads. The 8-thread ratio agrees. The 2-thread ratio does not: v0 took 52 s here and 82 s in the gate, and v1 took 52 s here and 45 s in the gate. I did not look into why. Peak memory was not measured (the process figure I read returned 0). Nothing in real mode was Linux-only; what remains for the image workflow is the Docker build, the container's 4 GiB and 2 CPU limits, the Linux memory cap on the parse child, and the smoke test inside the container.
+
+**Suites.**
+
+| Check | Result |
+|---|---|
+| `ruff format --check`, `ruff check` (backend) | Clean |
+| Backend `pytest`, Windows | 2177 passed, 27 skipped (2164 and 27 at 5-D2) |
+| Frontend `typecheck`, `test` | Clean, 179 passed |
+| ML `unittest`, Windows (`C:\dev\venvs\clauseanchor-ml`) | 673 run, 77 skipped, 0 failures |
+| ML `unittest` and backend `pytest` on Linux | Not run: no WSL and no Docker on this laptop. `test.yml` runs both on Linux |
+
+**Reviews.** A simplicity review: one cut, a pointless line in `test_v1_release.py`, made; one leftover not made (the receipt keeps `cpu_package_check: "pending"` from v0's shape, and removing it would change a script inside the asset and force a rebuild). A second reviewer, read-only: nothing in the analyzer factory, the Dockerfile, the workflow or the frozen folders; it confirmed no change under `ml/scripts`, `ml/clauseanchor_core` or `ml/v1`. It raised three points about the release scripts, none applied: two concurrent runs of a script could both pass the "output exists" check, and `verify_zip` follows a junction placed as its extraction folder. Both need a second process of the same user at the same moment on a script run by hand once. `CandidateRelease.md` now says to run one copy at a time. A lock would change the scripts inside the asset.
+
+**Files changed.** Changed: `Dockerfile`, `.dockerignore`, `.github/workflows/image.yml`, `backend/app/services/analysis.py`, `backend/tests/conftest.py`, `backend/tests/test_analysis_factory.py`, `docs/ml/CandidateRelease.md`, `docs/ml/BuildLog.md`, this file. New: `ml/v1_release/package_release_v1.py`, `ml/v1_release/check_release_v1.py`, `ml/tests/test_v1_release.py`. Nothing under `ml/scripts/`, `ml/clauseanchor_core/` or `ml/v1/` changed (empty `git status` over the three). `package_candidate_release.py` lists `CandidateRelease.md` as an input, so a rebuild of v0's package from this checkout would now see changed inputs; v0's package is already built.
+
+**Processes.** Servers started 4, closed 4, each by PID from the scratchpad ledger and confirmed gone. Browsers 0.
+
+**Exact next action:** Aryan creates the release and uploads the asset (below), pushes, runs the `image` workflow, and reads its summary for the 2-CPU timing and the peak memory. Then Part B.
+
+```powershell
+gh release create model-v1 data/processed/cuad/release_v1/clauseanchor-candidate-v1.zip --repo TheMEGALODON55681/clauseanchor --target main --title "Model v1 (candidate prototype, 128-token questions)" --notes-file data/processed/cuad/release_v1/release_notes.md --prerelease --latest=false
+```
+
+Suggested commit message: `feat(app): run the v1 model and package its release asset`. Body: `Pick the analyzer from the bundle format, make the model folder an image build input and set the image to v1, and add the v1 release packaging scripts.`

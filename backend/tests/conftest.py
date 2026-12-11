@@ -79,9 +79,13 @@ def client(make_client: Callable[..., TestClient]) -> TestClient:
 @pytest.fixture
 def fake_core(monkeypatch: pytest.MonkeyPatch) -> FakeCore:
     """Real mode on a fake: `CandidateOnlyAnalyzer` in the factory becomes this object, so no
-    test loads weights. Build the app with analyzer="real" and any directory and digest."""
+    test loads weights. Build the app with analyzer="real" and any directory and digest. The
+    bundle is a v0 bundle that the factory neither reads nor verifies here, so the directory may
+    be empty (test_analysis_factory.py covers the real format and digest checks)."""
     core = FakeCore()
     monkeypatch.setattr(analysis, "CandidateOnlyAnalyzer", core)
+    monkeypatch.setattr(analysis, "_bundle_format", lambda directory: analysis.V0_FORMAT)
+    monkeypatch.setattr(analysis, "verify_v0_bundle", lambda directory, digest: None)
     return core
 
 

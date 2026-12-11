@@ -15,9 +15,13 @@ permissions:
 
 env:
   IMAGE: ghcr.io/themegalodon55681/clauseanchor
-  MODEL_TAG: model-v0
-  MODEL_ASSET: clauseanchor-candidate-prototype-v0.zip
-  MODEL_SHA256: 28d43542251d8b1800b2904f3c70e03840487188971ac0bf8bde8b3b93cbe758
+  # The model of the image: a release tag, its asset with the asset's SHA-256, and the folder of the
+  # bundle inside the asset (also the Dockerfile's MODEL_DIR build argument). The manifest digest
+  # of the bundle is in the Dockerfile. Going back to v0 changes these values and that digest only.
+  MODEL_TAG: model-v1
+  MODEL_ASSET: clauseanchor-candidate-v1.zip
+  MODEL_SHA256: 4557885f366254456c952c172d75b1e134d4d99a0e8d8969c5220b7f6e3f5c32
+  MODEL_DIR: clauseanchor_candidate_v1_a
 
 defaults:
   run:
@@ -49,14 +53,14 @@ jobs:
           mkdir -p "$work"
           gh release download "$MODEL_TAG" --repo "$GITHUB_REPOSITORY" --pattern "$MODEL_ASSET" --dir "$work"
           echo "$MODEL_SHA256  $work/$MODEL_ASSET" | sha256sum --check -
-          unzip -q "$work/$MODEL_ASSET" 'models/clauseanchor_candidate_v0/*' -d "$work/unzipped"
+          unzip -q "$work/$MODEL_ASSET" "models/$MODEL_DIR/*" -d "$work/unzipped"
           mkdir model
-          mv "$work/unzipped/models/clauseanchor_candidate_v0" model/clauseanchor_candidate_v0
+          mv "$work/unzipped/models/$MODEL_DIR" "model/$MODEL_DIR"
           rm -rf "$work"
 
       - name: Build the image
         run: |
-          docker build --tag "$IMAGE:latest" --tag "$IMAGE:$GITHUB_SHA" .
+          docker build --build-arg MODEL_DIR="$MODEL_DIR" --tag "$IMAGE:latest" --tag "$IMAGE:$GITHUB_SHA" .
           size=$(docker image inspect "$IMAGE:latest" --format '{{.Size}}')
           echo "Image size on disk: $((size / 1048576)) MiB" | tee -a "$GITHUB_STEP_SUMMARY"
 
