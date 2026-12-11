@@ -105,6 +105,8 @@ The report also gives a 95 percent interval for the difference between the two m
 
 The report shows the full set and the 93-document sensitivity set, v0 beside v1, and the change in each of the 11 categories whose questions v0 cut. The per-category figures are descriptive and gate nothing.
 
+Record, 11 December 2026: the official test ran once, on Kaggle, from the frozen phase 1 record (`phase1_frozen.json`, SHA-256 `9605e280...1365d3`). v1 shows an anchored micro F1 of 36.20 percent (3392/9371, above 3594/10817) and 5,032 false highlights (at most 6,377), so the declared rule is met and v1 may replace v0. The paired interval for the F1 gain is +2.02 to +4.02 points. Nothing was declared or changed after the test opened. `V1_FinalEvaluation.md` holds the full results.
+
 ## Deadlines
 
 All times are 23:59:59 IST.

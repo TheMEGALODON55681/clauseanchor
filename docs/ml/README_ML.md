@@ -24,7 +24,7 @@ python3.12 -m venv .venv
 .venv/bin/python -m unittest discover -s ml/tests -v
 ```
 
-`Pipeline.md` lists every step from the CUAD source to an exported bundle. `V1_Experiment.md` states what model v1 is and when it replaces v0. The v1 training run installs `ml/requirements-train.txt`.
+`Pipeline.md` lists every step from the CUAD source to an exported bundle. `V1_Experiment.md` states what model v1 is and when it replaces v0. `V1_FinalEvaluation.md` holds its results and the ship decision. The v1 training run installs `ml/requirements-train.txt`.
 
 The tests are written for `unittest`. pytest runs them too (`python -m pytest ml/tests`) once you install it.
 
